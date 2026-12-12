@@ -1,0 +1,106 @@
+# testfirst-waterfall
+
+V字モデルの上流工程でテストを先に書き、実装は Canon TDD で進め、タスクは GitHub Issue だけで管理する開発手法を、Claude Code に守らせるプラグイン。
+
+## 構成
+
+| 種類 | 名前 | 役割 |
+|---|---|---|
+| Skill（自動） | `workflow` | 手法の手順書。フェーズごとの手順、二重ループ TDD、gh コマンド、pending テストの書き方 |
+| Skill（コマンド） | `/testfirst-waterfall:setup` | リポジトリへの導入（ルール、Issue テンプレート、TASK.md と依存関係の図の自動生成、ラベル、Milestone） |
+| Skill（コマンド） | `/testfirst-waterfall:achieve` | Milestone を指定するだけで、紐付け・分解のあと、着手できる Issue を start → finish → マージで自律的に進める。人のレビューは目標の作業のあとに「まとめレビュー」の Issue でまとめて行う |
+| Skill（コマンド） | `/testfirst-waterfall:triage` | Issue と Milestone の紐付けを点検し、付け替える |
+| Skill（コマンド） | `/testfirst-waterfall:plan` | Milestone の目的から、V字の順序に沿って次の層の Issue を分解・起票 |
+| Skill（コマンド） | `/testfirst-waterfall:new-task` | Issue の起票と Sub-Issue の接続 |
+| Skill（コマンド） | `/testfirst-waterfall:start` | 着手（担当の割り当て、feature ブランチ、手順の開始） |
+| Skill（コマンド） | `/testfirst-waterfall:finish` | ゲートの確認と PR の作成 |
+| Skill（コマンド） | `/testfirst-waterfall:release` | gitflow の release を PR で進める |
+| Hook（SessionStart） | `guard.py session` | 常駐ルールを毎セッションの文脈に入れる |
+| Hook（PreToolUse） | `guard.py bash` / `guard.py file` | ルール違反の操作をブロックする |
+
+## Codex 対応
+
+`/testfirst-waterfall:setup` で「Codex でも使う」を選ぶと、リポジトリに次が入り、Codex でも同じルールで作業できる。
+
+| ファイル | 役割 |
+|---|---|
+| `AGENTS.md` の節 | 常駐ルール |
+| `.agents/skills/testfirst-*` | 手順書（`$testfirst-plan`、`$testfirst-start`、`$testfirst-finish` など） |
+| `.codex/hooks.json`、`.codex/hooks/testfirst_guard.py` | 違反のブロック（Claude Code と同じ判定。`apply_patch` によるファイル編集も検査） |
+
+Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信頼済みにすると有効になる。Codex 用のファイルは `tools/build_codex_assets.py` でプラグインのスキルとフックから生成する（`--check` で最新か確認できる）。
+
+## フックがブロックする操作
+
+`.testfirst-waterfall.json` があるリポジトリでだけ動く。ないリポジトリでは何もしない。
+
+- `docs/TASK.md` / `docs/ARCHIVE.md` / `docs/DEPENDENCIES.md` の編集（Edit / Write、およびシェルからの書き込み）
+- 実装の仮 Issue の起票（`gh issue create` / `gh issue edit` で `phase:imp` と `blocked-by-upstream` を同時に付ける）
+- 保護ブランチ（既定: main, develop）上での commit / merge / rebase / cherry-pick / revert / am
+- 保護ブランチへの push・削除、`--all` / `--mirror`
+- force push（`--force-with-lease` は `feature/*` だけ許可）
+- `--no-verify`
+- `<type>(<タスクID>): <内容>` の形でないコミットメッセージ（`-m` やヒアドキュメントで渡された場合）
+
+## 必要なもの
+
+- Python 3.9 以上（`python3` がパスにあること）
+- git、GitHub CLI（`gh`、ログイン済み）
+
+## 使い方
+
+1. プラグインをインストールする。
+2. 対象リポジトリで `/testfirst-waterfall:setup` を実行し、作られた PR をマージする。
+3. `/testfirst-waterfall:new-task req "ログイン機能" --milestone R1` から始める。
+4. `/testfirst-waterfall:start <番号>` → 作業 → `/testfirst-waterfall:finish` を繰り返す。
+5. Milestone が揃ったら `/testfirst-waterfall:release R1 v1.0.0`。
+
+## 設定（`.testfirst-waterfall.json`）
+
+| キー | 既定値 | 意味 |
+|---|---|---|
+| `agents` | `["claude-code"]` | 使うエージェント。Codex も使うなら `["claude-code", "codex"]` |
+| `review` | `approve` | レビューの方式。`approve`（他のメンバーの Approve）/ `self`（ひとり開発向けのセルフレビュー） |
+| `test_command` | `python3 -m pytest -q` | テストの実行コマンド（手元・AI・CI 共通） |
+| `protected_branches` | `["main", "develop"]` | 直接の commit・push を禁止するブランチ |
+| `feature_prefix` | `"feature/"` | `--force-with-lease` を許可するブランチの接頭辞 |
+| `generated_files` | `["docs/TASK.md", "docs/ARCHIVE.md", "docs/DEPENDENCIES.md"]` | 編集を禁止する自動生成ファイル |
+| `commit_types` | `test, feat, refactor, fix, docs, chore, revert` | コミットの type |
+| `task_id_style` | `number`（新規導入時） | タスクIDの方式。`number` = `T-0012`（Milestone に依存しない）、`milestone` = 旧方式 `R1-0012` / `BL-0012`（キーがないときの既定） |
+| `task_id_pattern` | `(?:T|R\d+|BL)-\d{4}` | タスクIDの正規表現（コミットメッセージの検査に使う） |
+| `effort_days` | `{"小": 0.5, "中": 1, "大": 2}` | `plan` の期限チェックと TASK.md の完了見込みで使う、規模ごとの人日の目安 |
+| `achieve_order` | `"tree"` | `achieve` の進め方。`"tree"`＝要件の木ごとに実装まで縦に通す、`"phase"`＝工程ごとに横に進む |
+| `confirm_req_assumptions` | `false` | `true` なら、要件の仮定を `decision` の Issue で確認するまで、その木の基本設計に進まない |
+| `stale_days` | `3` | TASK.md の「止まっている作業」に出すまでの、動きのない日数 |
+| `forecast_days` | `14` | 完了見込みの速度を出すのに使う、直近の日数 |
+
+## 変更履歴
+
+- 0.8.0：目標の完了条件を Issue に対応させる表（説明の各項目の「→ #番号」）を `plan` が作り、`achieve` が完了を判定する。人の作業 `ops`・人の判断 `decision` のラベルとテンプレートを追加し、AI は着手しない（`decision` は止まる Issue の blocked by）。`achieve` は要件の木ごとに縦に進める（`achieve_order`）、重い判断は `decision` の Issue に、要件の仮定の確認を選べる（`confirm_req_assumptions`）、マージ前に CI と分け直しを確かめ、完了後にクローズとリリースを提案する。紐付けの CI が要件・基本設計・詳細設計の PR で分け直しを検査する。TASK.md に「未リリース」と、期限順に積み上げた完了見込み、`[OPS]`・`[DECISION]` の表示。`setup` が手元と CI の言語の版、マージ後のブランチの自動削除を確かめる。規模の記載を必須に
+- 0.7.0：`plan` の骨組み（親1件につき1件の仮 Issue）を、実際の設計の単位に「分け直す」手順を追加。REQ / BD / DD の finish で `milestone_scan.py split-check` を実行し、仮のままの子があればゲートを満たさない。`start` は仮 Issue を確定するときに分け直す。`plan` は実装の Issue を作らない（フックが `phase:imp` ＋ `blocked-by-upstream` の起票を止める）。`triage` が規則に反する実装の仮 Issue を見つけて閉じる案を出す。TASK.md と図に「分け直し待ち」と「実装の仮 Issue」の印。完了見込みの速度で、極端に多く閉じた日を中央値の2倍までに抑える
+- 0.6.1：`plan` が、工程がほかの目標の範囲とも重なる既存の Issue を「範囲の重複（要判断）」として示し、移すか残すかを決めてから起票するように（紐付け漏れと重複起票を防ぐ）。重複の判定はリポジトリの全 Issue を相手に行う。判定は `milestone_scan.py scope <Milestone>`。`triage` が対象の工程の重なる目標を指摘する
+- 0.6.0：`achieve` を自律実行に（Milestone の指定＝その範囲のマージの許可。PR ごとの人のレビューを保留して AI がマージし、`review-deferred` を付けて「まとめレビュー」の Issue に記録。テスト・CI・工程のゲート・フック・ブランチ保護は保留しない）。TASK.md に完了見込み（直近の実績から）と「止まっている作業」。紐付けの CI チェック（`link-check.yml`：ブランチ名のタスクID・`Closes #N`・`phase:*`・Open な Milestone・対象の工程）。ラベル `maintenance` / `review-batch` / `review-deferred`、設定 `stale_days` / `forecast_days`
+- 0.5.0：`achieve`（「Milestone #7 を完了させて」で、紐付け → 分解 → 1件ずつ start / finish。`--merge` で AI がマージ）と `triage`（Issue と Milestone の紐付けの点検と付け替え）を追加。判定は `skills/workflow/scripts/milestone_scan.py`。TASK.md と依存関係の図に、Issue のない目標・進捗・期限切れを表示し、Backlog に紐付けを促す。`new-task` の Milestone の決め方（工程が合う目標を優先）と `release` の古い説明を修正
+- 0.4.0：Issue の依存関係を Mermaid の図（`docs/DEPENDENCIES.md`）として自動生成。Sub-Issue（実線）と「blocked by」・本文の `依存: #N`（点線）を、目標の Milestone ごとに描き、完了・作業中・待ち・着手可を色分けし、循環を警告する。`new-task` / `plan` が親以外の依存を「blocked by」で登録し、`start` が未完了の依存を確かめる
+- 0.3.0：Milestone を「目標」として扱うように変更。タスクIDを `T-<番号>`（Milestone に依存しない）に。`plan` が下流の基本設計・詳細設計を「上流待ち」の仮の Issue として先に起票し、期限に間に合うかを見積もって警告する。TASK.md は目標ごと・期限の近い順に並ぶ。release ブランチはバージョン名（`release/v1.0.0`）
+- 0.2.0：Codex 対応。setup で AGENTS.md の節、`.agents/skills/testfirst-*`、`.codex/hooks.json` とフックを入れられるようにした。フックが `apply_patch`（Codex のファイル編集）とパッチ形式の書き込みを検査
+- 0.1.6：release の関門を強化。release / hotfix ブランチへの push でも全テストと pending の検査を実行し、release の手順はその成功を確かめてから承認を求める。戻す差分がなければ develop への PR を省略
+- 0.1.5：`/testfirst-waterfall:plan`（Milestone からのタスク分解）を追加。Milestone の説明テンプレート、`planned` ラベル。変数経由のコミットメッセージを分かりやすい理由でブロック。最初から通るテストは `[pass]` でコミット
+- 0.1.4：レビューの方式 `review`（approve / self）を追加。ひとり開発でも詳細設計のゲートを満たせるようにした
+- 0.1.3：TASK.md の同期を完全自動化（生成スクリプト・ワークフローの更新時にも自動実行。手動実行の案内を削除）。pending の理由はリテラルで書くよう明記
+- 0.1.2：テスト用 CI（`test.yml`）と `test_command` を追加。setup に更新モードを追加。タスクIDと Milestone のルールを明記。Red の確認を厳格化
+- 0.1.1：setup がテストのキャッシュをコミットしないよう修正
+- 0.1.0：初版
+
+## 開発
+
+```bash
+python3 -m pytest -q tests                                   # フックのテスト
+python3 -m pytest -q skills/setup/assets/scripts/tests       # TASK.md・依存関係の図の生成のテスト
+# tests/ にはフックと milestone_scan.py のテストも入っている
+python3 tools/build_codex_assets.py                          # Codex 用の資材を生成（スキルやフックを直したら必ず実行）
+```
+
+## 制限
+
+- フックはコマンド文字列を解析して判定する。エディタで書いたコミットメッセージや、変数経由の push 先などは検査できない。最終的な関門は GitHub のブランチ保護と CI に置くこと。

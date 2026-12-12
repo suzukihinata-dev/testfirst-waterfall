@@ -1,0 +1,12 @@
+{
+  "name": "testfirst-tools",
+  "description": "テストファースト・ウォーターフォール開発用のプラグイン",
+  "owner": { "name": "suzukihinata-dev" },
+  "plugins": [
+    {
+      "name": "testfirst-waterfall",
+      "source": "./plugins/testfirst-waterfall",
+      "description": "V字テストファースト × Canon TDD × gitflow × Issue 駆動のルールを、スキルとフックで Claude Code / Codex に守らせる"
+    }
+  ]
+}

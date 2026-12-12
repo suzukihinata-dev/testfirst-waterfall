@@ -9,7 +9,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前]"
 disable-model-invocation: true
 metadata:
-  version: "0.8.0"
+  version: "0.8.1"
 ---
 
 # リポジトリへの導入・更新

@@ -7,7 +7,7 @@ description: >
   feature branch from develop, and starts the procedure for the Issue's phase.
 argument-hint: "<Issue番号>（省略すると自分に割り当てられた Open な Issue から選ぶ）"
 metadata:
-  version: "0.8.0"
+  version: "0.8.1"
 ---
 
 # タスクへの着手

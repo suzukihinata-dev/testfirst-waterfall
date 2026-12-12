@@ -75,7 +75,8 @@ tests/
 | `[ ]` / `[x]` | Issue が Open / Closed |
 | `T-0018` | `T-` + Issue 番号4桁（`task_id_style` が `milestone` の旧方式では `R1-0018` / `BL-0018`） |
 | `（上流待ち）` | ラベル `blocked-by-upstream`（上流の Issue が終わるまで着手できない仮の Issue） |
-| `[IMP]` | ラベル `phase:imp`（なければ `[?]`） |
+| `（待ち: #15）` | 「blocked by」か本文の `依存: #15` の相手がまだ Open |
+| `[IMP]` | ラベル `phase:imp`（なければ、ラベル `task` の日々のタスクは `[TASK]`、それ以外は `[?]`） |
 | `@suzukihinata-dev` | Assignee |
 | 並び順 | REQ → BD → DD → IMP → ST、同じフェーズの中は Issue 番号順 |
 | `進捗：1 / 3 件完了` | その Milestone の Issue の数（「not planned」は数えない）。期限を過ぎて未完了が残ると「⚠ 期限を過ぎています」 |

@@ -76,6 +76,7 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 
 ## 変更履歴
 
+- 0.8.1：TASK.md の行に、閉じていない依存先（blocked by と本文の「依存:」）を `（待ち: #番号）` で出す。フェーズのラベルがなく `task` のラベルがある Issue を `[TASK]` と表示する。
 - 0.8.0：目標の完了条件を Issue に対応させる表（説明の各項目の「→ #番号」）を `plan` が作り、`achieve` が完了を判定する。人の作業 `ops`・人の判断 `decision` のラベルとテンプレートを追加し、AI は着手しない（`decision` は止まる Issue の blocked by）。`achieve` は要件の木ごとに縦に進める（`achieve_order`）、重い判断は `decision` の Issue に、要件の仮定の確認を選べる（`confirm_req_assumptions`）、マージ前に CI と分け直しを確かめ、完了後にクローズとリリースを提案する。紐付けの CI が要件・基本設計・詳細設計の PR で分け直しを検査する。TASK.md に「未リリース」と、期限順に積み上げた完了見込み、`[OPS]`・`[DECISION]` の表示。`setup` が手元と CI の言語の版、マージ後のブランチの自動削除を確かめる。規模の記載を必須に
 - 0.7.0：`plan` の骨組み（親1件につき1件の仮 Issue）を、実際の設計の単位に「分け直す」手順を追加。REQ / BD / DD の finish で `milestone_scan.py split-check` を実行し、仮のままの子があればゲートを満たさない。`start` は仮 Issue を確定するときに分け直す。`plan` は実装の Issue を作らない（フックが `phase:imp` ＋ `blocked-by-upstream` の起票を止める）。`triage` が規則に反する実装の仮 Issue を見つけて閉じる案を出す。TASK.md と図に「分け直し待ち」と「実装の仮 Issue」の印。完了見込みの速度で、極端に多く閉じた日を中央値の2倍までに抑える
 - 0.6.1：`plan` が、工程がほかの目標の範囲とも重なる既存の Issue を「範囲の重複（要判断）」として示し、移すか残すかを決めてから起票するように（紐付け漏れと重複起票を防ぐ）。重複の判定はリポジトリの全 Issue を相手に行う。判定は `milestone_scan.py scope <Milestone>`。`triage` が対象の工程の重なる目標を指摘する

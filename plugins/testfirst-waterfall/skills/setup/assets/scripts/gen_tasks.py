@@ -8,6 +8,8 @@
 - Milestone なしの完了 Issue         -> ARCHIVE.md の `## その他`
 - Pull Request と「not planned」で閉じた Issue は載せない
 - ラベル blocked-by-upstream の Open な Issue には「（上流待ち）」を付ける
+- 「blocked by」か本文の「依存: #N」の相手が未完了の Open な Issue には「（待ち: #N）」を付ける
+- 工程ラベル（phase:*）がなくラベル task の Issue は、工程を [TASK] と出す（日々のタスク）
 TASK.md の先頭:
 - 「止まっている作業」: 担当が付いたまま stale_days 日（既定 3）動きのない Issue（Issue・PR・feature ブランチの
   最終更新で判定）と、更新のない Open な PR
@@ -62,6 +64,7 @@ GENERATED_NOTE = (
 
 UPSTREAM_WAIT = "blocked-by-upstream"
 REVIEW_BATCH = "review-batch"          # achieve が作る「まとめレビュー」の Issue
+TASK_LABEL = "task"                    # 開発の工程に属さない日々のタスク（工程ラベルがなければ [TASK]）
 DEFAULT_EFFORT = {"小": 0.5, "中": 1, "大": 2}
 SIZE_RE = re.compile(r"規模[ \t]*[:：][ \t]*([小中大])")
 CLOSES_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)")
@@ -80,6 +83,8 @@ def phase_of(issue: dict) -> str:
         name = label["name"] if isinstance(label, dict) else label
         if name.lower().startswith("phase:"):
             return name.split(":", 1)[1].strip().upper()
+    if TASK_LABEL in labels:
+        return "TASK"
     return "?"
 
 
@@ -106,7 +111,8 @@ IMP_PLACEHOLDER_NOTE = "⚠ 実装の仮 Issue：閉じて、詳細設計の fin
 
 
 def wait_note(issue: dict, by_num: dict[int, dict] | None = None) -> str | None:
-    """Open な Issue の待ちの状態。上流待ち／分け直し待ち（親は完了、本文は仮のまま）／実装の仮 Issue（規則違反）。"""
+    """Open な Issue の待ちの状態。上流待ち／分け直し待ち（親は完了、本文は仮のまま）／実装の仮 Issue（規則違反）／
+    依存の待ち（「blocked by」か本文の「依存: #N」の相手が未完了。「待ち: #N」）。"""
     if issue["state"] != "open":
         return None
     placeholder = bool(PLACEHOLDER_RE.search(issue.get("body") or ""))
@@ -116,7 +122,10 @@ def wait_note(issue: dict, by_num: dict[int, dict] | None = None) -> str | None:
     parent = (by_num or {}).get(issue.get("parent_number"))
     if placeholder and parent and parent["state"] == "closed":
         return "分け直し待ち"
-    return "上流待ち" if upstream else None
+    if upstream:
+        return "上流待ち"
+    waiting = [n for n in blockers_of(issue) if n in (by_num or {}) and by_num[n]["state"] == "open"]
+    return "待ち: " + ", ".join(f"#{n}" for n in waiting) if waiting else None
 
 
 def task_line(issue: dict, style: str = "milestone", by_num: dict[int, dict] | None = None) -> str:

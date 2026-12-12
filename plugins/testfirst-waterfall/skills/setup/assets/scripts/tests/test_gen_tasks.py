@@ -641,3 +641,48 @@ def test_merged_prs_are_counted_from_the_pull_list_since_the_last_release():
              {"number": 4, "merged_at": "2026-12-08T00:00:00Z", "base": {"ref": "main"}}]
     assert count_merged_prs(pulls, None) == 2
     assert count_merged_prs(pulls, "2026-12-06T00:00:00Z") == 1
+
+
+# ---------- 依存の待ちとラベル task（v0.8.1） ----------
+
+def test_issue_blocked_by_open_issue_is_marked_waiting_in_task_md():
+    task, _ = render([
+        rel(issue(1, "A", labels=["phase:bd"], milestone=GOAL)),
+        rel(issue(2, "B", labels=["phase:bd"], milestone=GOAL), blocked_by=[1]),
+    ], style="number")
+    assert "- [ ] T-0002 [BD] B (#2) （待ち: #1）" in task
+    assert "- [ ] T-0001 [BD] A (#1)\n" in task
+
+
+def test_dependency_in_body_counts_and_closed_blocker_does_not():
+    task, _ = render([
+        rel(issue(1, "A", state="closed", labels=["phase:bd"], milestone=GOAL)),
+        rel(issue(3, "C", labels=["phase:bd"], milestone=GOAL)),
+        rel(issue(2, "B", labels=["phase:dd"], milestone=GOAL), body="> 依存: #1, #3"),
+    ], style="number")
+    assert "- [ ] T-0002 [DD] B (#2) （待ち: #3）" in task
+
+
+def test_upstream_label_takes_precedence_over_dependency_wait():
+    task, _ = render([
+        rel(issue(1, "A", labels=["phase:bd"], milestone=GOAL)),
+        rel(issue(2, "B", labels=["phase:dd", "blocked-by-upstream"], milestone=GOAL), blocked_by=[1]),
+    ], style="number")
+    assert "- [ ] T-0002 [DD] B (#2) （上流待ち）" in task
+
+
+def test_open_parent_alone_is_not_a_dependency_wait_in_task_md():
+    task, _ = render([
+        rel(issue(1, "親", labels=["phase:bd"], milestone=GOAL)),
+        rel(issue(2, "子", labels=["phase:dd"], milestone=GOAL), parent=1),
+    ], style="number")
+    assert "- [ ] T-0002 [DD] 子 (#2)\n" in task
+
+
+def test_task_label_is_shown_as_task_kind_and_phase_label_wins():
+    task, _ = render([
+        issue(5, "レポートを提出する", labels=["task", "from:gmail"], milestone=GOAL),
+        issue(6, "実装", labels=["task", "phase:imp"], milestone=GOAL),
+    ], style="number")
+    assert "- [ ] T-0005 [TASK] レポートを提出する (#5)" in task
+    assert "- [ ] T-0006 [IMP] 実装 (#6)" in task

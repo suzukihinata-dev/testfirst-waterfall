@@ -125,3 +125,13 @@ def test_design_pr_passes_with_concrete_children_and_impl_is_not_checked():
 def test_ops_and_decision_issues_need_no_phase_label():
     assert check("feature/T-0012-a", "Closes #12", iss(phase=None, labels=["ops"])) == ([], [])
     assert check("feature/T-0012-a", "Closes #12", iss(phase=None, labels=["decision"])) == ([], [])
+
+
+# ---------- maintenance の Issue は分け直しを問わない（v0.9.1） ----------
+
+def test_maintenance_issue_skips_the_split_check():
+    # setup の導入・更新の Issue は phase:bd と maintenance。設計の木の一部ではないので、子の DD を求めない
+    tool = iss(ms=None, labels=["maintenance"])
+    assert check("feature/T-0012-a", "Closes #12", tool, children=[]) == ([], [])
+    errors, _ = check("feature/T-0012-a", "Closes #12", iss(), children=[])
+    assert "子の DD Issue がありません" in errors[0]

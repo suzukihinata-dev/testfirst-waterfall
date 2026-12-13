@@ -8,7 +8,7 @@ description: >
   test-first waterfall method. It defines how to run V-model phases with tests written first,
   implement with Canon TDD, and manage tasks only through GitHub Issues.
 metadata:
-  version: "0.9.0"
+  version: "0.9.1"
 ---
 
 # テストファースト・ウォーターフォール（作業手順）

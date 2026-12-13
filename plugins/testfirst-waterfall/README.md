@@ -78,6 +78,7 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 
 ## 変更履歴
 
+- 0.9.1：ラベル `maintenance` の Issue（setup の導入・更新など）を、分け直しの検査（紐付けの CI `link` の 7 と `milestone_scan.py split-check`）から外す。setup の Issue は `phase:bd` と `maintenance` なので、0.9.0 では導入・更新の PR が「子の DD Issue がありません」で必ず失敗していた
 - 0.9.0：`new-milestone` を追加。目的・対象の工程・スコープ・完了条件・期限を聞き取り、同じ名前の目標、範囲の重複、工程で切った名前、確かめられない完了条件を点検してから、承認を得てテンプレートの説明付きで Milestone を作る（同じ名前の空の目標があれば説明を埋める）。作ったあと `milestone_scan.py scope` で対象の工程が読めることを確かめ、`plan` / `achieve` へつなぐ。Codex では `$testfirst-new-milestone`。`setup` が、リポジトリに入れるファイルを、インストール済みのプラグインのフォルダではなく GitHub のリポジトリ（`plugin.json` の `repository`、既定は最新の `v*` タグ、`--ref` で指定可）から取り込むように。入れた版を `.testfirst-waterfall.json` の `upstream` に記録し、更新モードでは、その版と比べて「手を加えていない古いファイル」（置き換える）と「リポジトリで書き換えたファイル」（差分を見せて決める）と「正本からなくなったファイル」を見分ける。`test.yml` は言語の準備とテストのコマンドを、`CLAUDE.md`・`AGENTS.md` は節の外を残す。プラグインが正本より古いとき、プラグインをローカルのフォルダから入れているときに知らせる。判定は `skills/setup/scripts/upstream.py`（`fetch` / `status` / `apply`）
 - 0.8.1：TASK.md の行に、閉じていない依存先（blocked by と本文の「依存:」）を `（待ち: #番号）` で出す。フェーズのラベルがなく `task` のラベルがある Issue を `[TASK]` と表示する。
 - 0.8.0：目標の完了条件を Issue に対応させる表（説明の各項目の「→ #番号」）を `plan` が作り、`achieve` が完了を判定する。人の作業 `ops`・人の判断 `decision` のラベルとテンプレートを追加し、AI は着手しない（`decision` は止まる Issue の blocked by）。`achieve` は要件の木ごとに縦に進める（`achieve_order`）、重い判断は `decision` の Issue に、要件の仮定の確認を選べる（`confirm_req_assumptions`）、マージ前に CI と分け直しを確かめ、完了後にクローズとリリースを提案する。紐付けの CI が要件・基本設計・詳細設計の PR で分け直しを検査する。TASK.md に「未リリース」と、期限順に積み上げた完了見込み、`[OPS]`・`[DECISION]` の表示。`setup` が手元と CI の言語の版、マージ後のブランチの自動削除を確かめる。規模の記載を必須に

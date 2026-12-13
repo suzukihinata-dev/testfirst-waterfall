@@ -7,7 +7,7 @@ description: >
   feature branch, and opens a pull request that closes the Issue.
 argument-hint: "[Issue番号]（省略するとブランチ名から判定）"
 metadata:
-  version: "0.8.1"
+  version: "0.9.0"
 ---
 
 # 完了（ゲートの確認と PR 作成）

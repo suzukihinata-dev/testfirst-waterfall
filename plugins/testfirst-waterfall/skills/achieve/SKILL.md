@@ -9,7 +9,7 @@ description: >
   that the user works through after the Milestone's work is done.
 argument-hint: "<Milestone 番号・名前・URL> [--review-each] [--max <件数>]"
 metadata:
-  version: "0.8.1"
+  version: "0.9.0"
 ---
 
 # Milestone（目標）を完了させる（自律実行）

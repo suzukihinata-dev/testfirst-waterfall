@@ -5,26 +5,57 @@ description: >
   "導入して", "セットアップして", "このリポジトリに testfirst-waterfall を入れて",
   "testfirst-waterfall を更新して", or "install the test-first waterfall rules into this repo".
   It installs (or upgrades) the rules file, Issue templates, the TASK.md generator, the test CI,
-  labels, and the first Milestone in the current repository.
-argument-hint: "[最初の Milestone（目標）の名前]"
+  labels, and the first Milestone in the current repository, taking the files from the plugin's
+  GitHub repository (the latest v* tag) as the source of truth and recording the version it applied.
+argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.8.1"
+  version: "0.9.0"
 ---
 
 # リポジトリへの導入・更新
 
-`${CLAUDE_PLUGIN_ROOT}/skills/setup/assets/` の内容を、現在のリポジトリに入れる。最初の Milestone（目標）の名前は `$ARGUMENTS`。空なら、最初の目標（例:「設計を完了させる」）と期限をユーザーに聞く。決まらなければ Milestone は作らない（あとで `plan` の実行時に作れる）。
+引数: `$ARGUMENTS`（`--ref <版>` は取り込む版。残りは最初の Milestone（目標）の名前）
+
+## 正本
+
+- **リポジトリに入れるファイルの正本は、GitHub のプラグインのリポジトリ**（`plugin.json` の `repository`。既定 `suzukihinata-dev/testfirst-waterfall`）の `plugins/testfirst-waterfall/skills/setup/assets/`。インストール済みのプラグインのフォルダ（`${CLAUDE_PLUGIN_ROOT}/skills/setup/assets/`）からはコピーしない（ダウンロードした時点の古い版のことがあるため）。
+- 取り込む版は、既定で**最新の `v*` タグ**（リリース済みの版）。`--ref` でタグ・ブランチ・コミットを指定できる（例：まだタグを打っていない `main` を試す）。
+- 取り込みと比較は `scripts/upstream.py` が行う。GitHub は `gh` で読む（private のリポジトリでも、`gh auth login` 済みなら読める）。
+  ```bash
+  python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" fetch  [--ref <版>]            # 版を決めて取り込み、プラグイン側の注意を出す（書き換えない）
+  python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" status [--ref <版>] [--codex]  # ファイルごとの状態（書き換えない）
+  python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" apply  --ref <版> [--codex] [--skip <パス>]...   # 安全なものだけ書き、版を記録する
+  ```
+- 入れた版は `.testfirst-waterfall.json` の `upstream`（`repo`・`ref`・`commit`・`version`）に記録する。次の更新では、この版（基準）と比べて、ファイルを次のように分ける。
+  | 状態 | 意味 | `apply` |
+  |---|---|---|
+  | 追加 | リポジトリにない | 書く |
+  | 更新（手を加えていない古い版） | 基準の版のまま | 置き換える（`test.yml` は言語の準備とテストのコマンドを残す。`CLAUDE.md`・`AGENTS.md` は `testfirst-waterfall:begin`〜`end` の節だけ） |
+  | 要確認（リポジトリで書き換えている） | 基準とも正本とも違う | 触らない。差分を見せて決めてもらう |
+  | 要確認（基準の記録がなく、正本と違う） | `upstream` の記録がない（このやり方の前に導入した） | 触らない。差分を見せて決めてもらう |
+  | 要確認（設定に足りないキー） | `.testfirst-waterfall.json` に正本のキーがない | 触らない。§6 の一覧に沿って値を決める |
+  | 削除の候補 | 正本からなくなったファイル | 触らない。消すかを聞く |
+- 最初の Milestone（目標）の名前が空なら、最初の目標と期限をユーザーに聞く。決まらなければ Milestone は作らない（あとで `/testfirst-waterfall:new-milestone` で作れる）。
 
 ## 1. 事前確認（変更しない）
 1. `git rev-parse --show-toplevel` でリポジトリ直下に移動する。
 2. `gh auth status` と `gh repo view --json nameWithOwner,defaultBranchRef` で、GitHub に接続できることと、デフォルトブランチを確認する。
 3. 作業ツリーに未コミットの変更がないことを確認する（`git status --porcelain`）。あれば止めてユーザーに伝える。
-4. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
-5. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）を決める（§2、§2b、§2c）。
-6. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
+4. 正本の版を決め、プラグイン側の注意を確かめる。
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" fetch [--ref <版>]
+   ```
+   - 「インストール済みのプラグインが正本より古い」と出たら止める。スキルとフックは手元のプラグインで動くので、リポジトリ側だけ新しくすると食い違う。プラグインを更新して（`claude plugin marketplace update <マーケットプレイス>` → `claude plugin update testfirst-waterfall@<マーケットプレイス>` → `/reload-plugins`）、setup をやり直すよう伝える。
+   - 「マーケットプレイスの directory から入れている」と出たら、プラグインも GitHub から取る形への切り替え（マーケットプレイスの README の「入れる」）を勧める。切り替えるかはユーザーが決める（続けてもよい）。
+   - 「版を上げずにタグを打った」と出たら、その版でよいかを確かめる。
+   - 以降は、ここで決まった版（`ref`）を `--ref` に渡す（途中で新しいタグが出ても版がずれないように）。
+5. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
+6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）を決める（§2、§2b、§2c）。
+7. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
    - GitHub に作るもの：ラベル13種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
-   - リポジトリに追加するファイル（§4 の表）
+   - 取り込む正本の版（リポジトリ、タグ、コミット）
+   - リポジトリに追加するファイル（`upstream.py status --ref <版>` の結果。§4 の表）
    - `test_command`、`review`、`agents` の値
    - デフォルトブランチを `develop` に変えるかどうか（`Closes #番号` の自動クローズと、Issue 用のワークフローの動作に必要）
 
@@ -59,7 +90,7 @@ metadata:
 
 ## 3. GitHub 側の準備（承認後）
 1. ラベルを作る（`skills/workflow/references/github-ops.md` の「ラベル」）。
-2. 目標が決まっていれば Milestone を作る（既にあれば使う）。説明には `skills/plan/assets/milestone-template.md` を入れ、目的・対象の工程・スコープ・完了条件をユーザーに聞いて埋める（分からなければ空欄のままでよい。`plan` の実行時に聞く）。期限があれば `due_on` に入れる。
+2. 目標が決まっていれば Milestone を作る（既にあれば使う。導入後に目標を足すときは `/testfirst-waterfall:new-milestone`）。説明には `skills/plan/assets/milestone-template.md` を入れ、目的・対象の工程・スコープ・完了条件をユーザーに聞いて埋める（分からなければ空欄のままでよい。`plan` の実行時に聞く）。期限があれば `due_on` に入れる。
    ```bash
    gh api "repos/{owner}/{repo}/milestones" -f title="<目標の名前>" -f due_on="<YYYY-MM-DD>T00:00:00Z" -F description=@/tmp/milestone.md
    ```
@@ -76,12 +107,16 @@ metadata:
 ## 4. ファイルの追加
 1. 導入用の Issue を起票する（タイトル「testfirst-waterfall の導入」、ラベル `phase:bd` と `maintenance`、Milestone なし。`maintenance` は、目標に属さない保守作業として紐付けの CI チェックを通すため）。番号から `T-<4桁>` のタスクIDを作る。
 2. `git switch -c feature/<タスクID>-setup-testfirst-waterfall develop`
-3. 次のファイルを置く。既に同名のファイルがある場合は上書きせず、ユーザーに差分を見せて判断を仰ぐ。
+3. 正本のファイルを置く。`apply` は、ないファイルを書き、`CLAUDE.md` などへの節と `.gitignore` への行を追記し、最後に `.testfirst-waterfall.json` の `upstream` に版を記録する。既に同名のファイルがあって正本と違うものは上書きしない（「要確認」として出るので、差分を見せて判断を仰ぐ）。
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" apply --ref <版> [--codex]
+   ```
+   置き先の対応は次のとおり（`apply` が行う。手でコピーしない）。
 
 | コピー元（assets/） | コピー先 |
 |---|---|
 | `DEVELOPMENT_RULES.md` | `DEVELOPMENT_RULES.md` |
-| `testfirst-waterfall.json` | `.testfirst-waterfall.json`（`test_command` を §2 で決めた値にする） |
+| `testfirst-waterfall.json` | `.testfirst-waterfall.json`（置いたあと、`test_command`・`review`・`agents` を §2〜§2c で決めた値にする。`upstream` は消さない） |
 | `scripts/gen_tasks.py` | `scripts/gen_tasks.py` |
 | `scripts/tests/test_gen_tasks.py` | `scripts/tests/test_gen_tasks.py` |
 | `scripts/check_pr_link.py` | `scripts/check_pr_link.py` |
@@ -89,7 +124,7 @@ metadata:
 | `.github/workflows/link-check.yml` | `.github/workflows/link-check.yml` |
 | `.github/workflows/sync-tasks.yml` | `.github/workflows/sync-tasks.yml` |
 | `.github/workflows/guard-generated-docs.yml` | `.github/workflows/guard-generated-docs.yml` |
-| `.github/workflows/test.yml` | `.github/workflows/test.yml`（`setup: begin`〜`end` と `Run tests` を §2 の結果で書き換える） |
+| `.github/workflows/test.yml` | `.github/workflows/test.yml`（置いたあと、`setup: begin`〜`end` と `Run tests` を §2 の結果で書き換える） |
 | `.github/ISSUE_TEMPLATE/*.md` | `.github/ISSUE_TEMPLATE/` |
 | `claude-md-section.md` | `CLAUDE.md` の末尾に追記（`testfirst-waterfall:begin` の印が既にあれば置き換え） |
 | `gitignore-section.txt` | `.gitignore` の末尾に追記（既にある行は足さない。ファイルがなければ作る） |
@@ -113,9 +148,12 @@ git add DEVELOPMENT_RULES.md .testfirst-waterfall.json .gitignore CLAUDE.md scri
   docs/requirements docs/design tests/acceptance tests/integration tests/unit
 # Codex 用も入れた場合は、さらに: git add .codex/hooks.json .codex/hooks .agents/skills AGENTS.md
 git status --porcelain     # 上の一覧以外のファイル（__pycache__ など）がステージされていないことを確認する
-git commit -m "chore(<タスクID>): testfirst-waterfall を導入"
+git commit -m "chore(<タスクID>): testfirst-waterfall <版> を導入"
 git push -u origin HEAD
-gh pr create --base develop --title "chore(<タスクID>): testfirst-waterfall を導入" --body "Closes #<番号>"
+gh pr create --base develop --title "chore(<タスクID>): testfirst-waterfall <版> を導入" \
+  --body "Closes #<番号>
+
+正本: <リポジトリ> <版>（コミット <コミット>）"
 gh pr checks --watch       # 追加した Test ワークフローが Green になることを確認する
 ```
 
@@ -130,23 +168,31 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
 - デフォルトブランチを `develop` にしなかった場合は、ワークフローを `main` にも入れる必要がある。
 
 ## 6. 更新モード（導入済みのリポジトリ）
-1. `.testfirst-waterfall.json` と、§4 の表の各ファイルを、assets の最新版と比べる。
-2. 差分の一覧をユーザーに示す。特に次を確認する。
+1. 正本と比べる（書き換えない）。基準は `.testfirst-waterfall.json` の `upstream`（なければ「基準の記録がない」として比べる）。
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" status --ref <版>
+   ```
+   - 「要確認」のファイルは、出力の `diff -u` で差分を見て、ファイルごとに「正本に置き換える／今のままにする／手で合わせる」の案を出す。`DEVELOPMENT_RULES.md` などをリポジトリ側で書き換えている場合は、上書きしない案を基本にする。
+   - 「削除の候補」は、消すかを聞く（リポジトリで書き換えているものは、特に慎重に）。
+   - `upstream` の記録がないリポジトリ（このやり方の前に導入した）は、すべての違いが「要確認」になる。違いがプラグインの更新によるものかを差分で確かめ、置き換えてよいものを選んでもらう。今回の更新で `upstream` が記録され、次からは自動で見分けられることを伝える。
+2. 設定（`.testfirst-waterfall.json`）と GitHub 側を確かめる。「設定に足りないキー」に出たキーは、次に沿って値を決める（勝手に既定値を入れない）。
    - `test_command` がなければ §2 で決めて追加する。
    - `review` がなければ §2b で決めて追加する。
    - `task_id_style` がなければ（旧方式 `R1-0012` / `BL-0012` で運用中）、新方式 `number`（`T-0012`、Milestone を目標として自由に使える）への切り替えを提案する。切り替える場合は `task_id_style: "number"` と、`task_id_pattern: "(?:T|R\\d+|BL)-\\d{4}"` にする。過去のコミットやブランチの旧IDはそのまま有効で、TASK.md の表示だけが `T-` に変わる、と説明する。
    - `effort_days` がなければ追加する（`plan` の期限チェック用）。
-   - `generated_files` に `docs/DEPENDENCIES.md` がなければ追加する（依存関係の図。フックが編集を止める対象）。`scripts/gen_tasks.py`・`scripts/tests/test_gen_tasks.py`・`guard-generated-docs.yml` も最新版に置き換える。
-   - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred` がなければ作る。
-   - `scripts/check_pr_link.py`・`scripts/tests/test_check_pr_link.py`・`.github/workflows/link-check.yml` がなければ追加し、ブランチ保護の必須チェックに `link` を加えるよう案内する。
+   - `generated_files` に `docs/DEPENDENCIES.md` がなければ追加する（依存関係の図。フックが編集を止める対象）。
    - `stale_days`・`forecast_days` がなければ追加する（TASK.md の「止まっている作業」と「完了見込み」）。
    - `achieve_order`（既定 `"tree"`）と `confirm_req_assumptions`（既定 `false`）がなければ追加する。
-   - ラベル `ops`・`decision` がなければ作り、Issue テンプレート `ops.md`・`decision.md` を追加する。
+   - `agents` がなければ §2c で決めて追加する。`codex` を含むなら、`status` / `apply` に `--codex` を付ける（Codex 用のファイルも比べる）。
+   - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred`・`ops`・`decision` がなければ作る。
+   - `link-check.yml` を新しく入れる場合は、ブランチ保護の必須チェックに `link` を加えるよう案内する。
    - §2 の4（言語の版を手元と CI でそろえる）を確かめ、違えば合わせる案を出す。
    - `delete_branch_on_merge` が無効なら、有効にする案を出す（`gh api "repos/{owner}/{repo}" --jq .delete_branch_on_merge`）。
-   - `agents` がなければ §2c で決めて追加する。`codex` を含むなら、Codex 用のファイル（`.codex/hooks.json`、`.codex/hooks/`、`.agents/skills/testfirst-*`、AGENTS.md の節）を assets の最新版に合わせる。
-   - `.github/workflows/test.yml` がなければ追加する。あれば、`setup: begin`〜`end` と `Run tests` の中身（言語の準備とテストのコマンド）は残したまま、それ以外（実行のきっかけ、`no-pending` の条件など）を最新版に合わせる。
-   - `.github/workflows/sync-tasks.yml` が assets と違えば、最新版に置き換える（自動実行のきっかけが増えている場合がある）。
-   - `.gitignore` に `gitignore-section.txt` の行が揃っているか。
-   - `DEVELOPMENT_RULES.md` をリポジトリ側で書き換えている場合は、上書きせず差分を見せる。
-3. 承認を得たら、Issue（`testfirst-waterfall の更新`、ラベル `phase:bd` と `maintenance`）を起票し、§4〜§5 と同じ流れで feature ブランチ → PR にする。ラベル・Milestone・develop の作成は、無いものだけ行う。
+3. 一覧（正本の版と基準の版、`apply` で書くもの、要確認のものへの案、設定の値、GitHub 側の変更）を示して承認を得る。
+4. 承認を得たら、Issue（`testfirst-waterfall の更新（<版>）`、ラベル `phase:bd` と `maintenance`）を起票し、§4 の2と同じく feature ブランチを作る。
+5. 書き込む。置き換えないと決めた「更新」のファイルは `--skip` で外す。
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" apply --ref <版> [--codex] [--skip <パス>]...
+   ```
+   続けて、要確認のうち「正本に置き換える／手で合わせる」と決まったものを直し、「削除」と決まったものを `git rm` する。設定のキーを足す（`upstream` は `apply` が書いたものを消さない）。ラベル・Milestone・develop の作成は、無いものだけ行う。
+6. §4 の5（テスト）と §5（コミットと PR）と同じ流れで PR にする。コミットとタイトルは `chore(<タスクID>): testfirst-waterfall を <版> に更新`、PR の本文に正本の版と基準の版、置き換えなかったファイルとその理由を書く。

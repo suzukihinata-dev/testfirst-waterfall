@@ -423,3 +423,18 @@ def test_scan_reports_open_issues_without_a_kind():
     r = scan(d, TODAY)
     assert [x["number"] for x in r["no_kind"]] == [134]
     assert "種類のない Issue" in format_scan(r)
+
+
+# ---------- new-milestone が作る説明（v0.9.0） ----------
+
+MILESTONE_TEMPLATE = (Path(__file__).resolve().parents[1] / "skills" / "plan" / "assets"
+                      / "milestone-template.md").read_text(encoding="utf-8")
+
+
+def test_new_milestone_template_needs_scope_and_reads_the_filled_range():
+    blank = {"number": 9, "title": "ログイン機能のリリース", "state": "open", "due_on": None,
+             "description": MILESTONE_TEMPLATE}
+    # 未記入のテンプレートでは、タイトルの「リリース」から総合テストだけと推定されてしまう（だから対象の工程は必須）
+    assert scope_of(blank) == (["ST"], "タイトルからの推定（説明に「対象の工程」を書くと確定する）")
+    filled = dict(blank, description=MILESTONE_TEMPLATE.replace("## 対象の工程\n", "## 対象の工程\n- 要件定義〜実装\n", 1))
+    assert scope_of(filled) == (["REQ", "BD", "DD", "IMP"], "説明の「対象の工程」")

@@ -91,7 +91,7 @@ tests/
 
 ### 1.2 起票（新しいタスクが出たとき）
 
-1. GitHub に Issue を起票する。Milestone（目標）、ラベルに `phase:*` を付ける。Milestone は、Issue の工程を「対象の工程」に含む目標にする。まとめて洗い出すときは `/testfirst-waterfall:plan <Milestone>`、目標を最後まで進めるときは `/testfirst-waterfall:achieve <Milestone>`、紐付けの点検は `/testfirst-waterfall:triage` を使う。
+1. GitHub に Issue を起票する。Milestone（目標）、ラベルに `phase:*` を付ける。Milestone は、Issue の工程を「対象の工程」に含む目標にする。目標を新しく作るときは `/testfirst-waterfall:new-milestone`、まとめて洗い出すときは `/testfirst-waterfall:plan <Milestone>`、目標を最後まで進めるときは `/testfirst-waterfall:achieve <Milestone>`、紐付けの点検は `/testfirst-waterfall:triage` を使う。
    ```bash
    gh issue create --title "auth: パスワード照合" \
      --label phase:imp --milestone "ログイン機能のリリース" --body-file .github/ISSUE_TEMPLATE/imp.md
@@ -321,7 +321,7 @@ release ブランチの CI では、pending の印が残っていないかを確
 ### 3.7 タスクIDと Milestone
 
 - タスクIDは `T-<Issue番号4桁>`。Milestone に依存しないので、Issue を別の Milestone に付け替えても変わらない。
-- Milestone は「目標」。説明に、目的・対象の工程（例: 要件定義〜詳細設計）・スコープ・完了条件・期限を書く（`/testfirst-waterfall:plan` が読む）。
+- Milestone は「目標」。説明に、目的・対象の工程（例: 要件定義〜詳細設計）・スコープ・完了条件・期限を書く（`/testfirst-waterfall:new-milestone` が聞き取って作り、`/testfirst-waterfall:plan` が読む）。
 - 1つの Issue に付けられる Milestone は1つだけ（GitHub の仕様）。工程ごとに目標が分かれる場合（設計の Milestone と実装の Milestone など）は、工程に合う Milestone に入れる。
 - 旧方式（`task_id_style: "milestone"`）では、タスクIDが `R<n>-<番号>` / `BL-<番号>` になり、Milestone を付け替えると TASK.md 上の ID が変わる。旧方式のリポジトリは `setup` の更新モードで新方式に切り替えられる（過去のコミットの旧IDは、そのまま有効）。
 

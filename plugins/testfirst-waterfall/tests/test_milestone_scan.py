@@ -438,3 +438,14 @@ def test_new_milestone_template_needs_scope_and_reads_the_filled_range():
     assert scope_of(blank) == (["ST"], "タイトルからの推定（説明に「対象の工程」を書くと確定する）")
     filled = dict(blank, description=MILESTONE_TEMPLATE.replace("## 対象の工程\n", "## 対象の工程\n- 要件定義〜実装\n", 1))
     assert scope_of(filled) == (["REQ", "BD", "DD", "IMP"], "説明の「対象の工程」")
+
+
+# ---------- maintenance の Issue は分け直しを問わない（v0.9.1） ----------
+
+def test_split_check_skips_maintenance_issues():
+    from milestone_scan import split_check
+    data = {"issues": [iss(5, "BD", labels=["maintenance"])], "style": "number"}
+    r = split_check(data, 5)
+    assert r["errors"] == [] and "maintenance" in r["warnings"][0]
+    data = {"issues": [iss(5, "BD")], "style": "number"}
+    assert split_check(data, 5)["errors"]

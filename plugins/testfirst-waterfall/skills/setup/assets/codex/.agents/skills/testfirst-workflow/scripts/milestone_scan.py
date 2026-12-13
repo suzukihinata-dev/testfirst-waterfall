@@ -425,6 +425,9 @@ def split_check(data: dict, number: int) -> dict:
     if not want:
         res["errors"].append(f"#{number}（{phase or '工程なし'}）は子を持たない工程です。split-check は REQ / BD / DD に使います。")
         return res
+    if "maintenance" in _labels(parent):   # ツールの導入・更新などの保守作業は、設計の木の外（子を求めない）
+        res["warnings"].append(f"#{number} は maintenance（目標に属さない保守作業）なので、分け直しの検査を省きました。")
+        return res
     kids = [i for i in issues if i.get("parent_number") == number and i.get("state_reason") != "not_planned"]
     res["children"] = [{"number": k["number"], "task_id": task_id(k, style), "phase": phase_of(k),
                         "title": k["title"], "tests": _test_items(k.get("body") or "")} for k in kids]

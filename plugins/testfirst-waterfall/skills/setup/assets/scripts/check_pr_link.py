@@ -15,7 +15,7 @@ feature ブランチからの PR について、次を確かめる。1つでも�
   - PR が別の Issue も閉じようとしている
 例外:
   - ラベル ops（人の作業）・decision（人の判断）の Issue は、工程ラベル（4）を問わない
-  - ラベル maintenance の Issue（ツールの導入・更新など、目標に属さない保守作業）は 5・6 を問わない
+  - ラベル maintenance の Issue（ツールの導入・更新など、目標に属さない保守作業）は 5・6・7 を問わない
   - feature/ 以外のブランチ（release / hotfix / 戻しの PR など）は検査しない
 
 標準ライブラリだけで動く。環境変数: GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_EVENT_PATH（pull_request の内容）。
@@ -150,7 +150,7 @@ def check(head_ref: str, body: str, issue: dict | None, pattern: str = DEFAULT_I
         errors.append(f"Issue #{number} にラベル `phase:*`（req / bd / dd / imp / st）がありません。"
                       "人の作業なら `ops`、人の判断なら `decision` を付けます。")
     want = NEXT_PHASE.get(phase or "")
-    if want and children is not None:
+    if want and children is not None and MAINTENANCE not in _labels(issue):   # 保守作業は設計の木の外
         kids = [c for c in children if c.get("state_reason") != "not_planned" and phase_of(c) == want]
         if not kids:
             errors.append(f"Issue #{number}（{phase}）に子の {want} Issue がありません。"

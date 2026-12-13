@@ -9,7 +9,7 @@ description: >
   deadline, and files Issues after approval.
 argument-hint: "<Milestone 名・番号・URL> [--auto]（--auto で計画の承認を省略して起票）"
 metadata:
-  version: "0.9.0"
+  version: "0.9.1"
 ---
 
 # Milestone からのタスク分解

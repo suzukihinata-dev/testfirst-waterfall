@@ -7,9 +7,10 @@ V字モデルの上流工程でテストを先に書き、実装は Canon TDD �
 | 種類 | 名前 | 役割 |
 |---|---|---|
 | Skill（自動） | `workflow` | 手法の手順書。フェーズごとの手順、二重ループ TDD、gh コマンド、pending テストの書き方 |
-| Skill（コマンド） | `/testfirst-waterfall:setup` | リポジトリへの導入（ルール、Issue テンプレート、TASK.md と依存関係の図の自動生成、ラベル、Milestone） |
+| Skill（コマンド） | `/testfirst-waterfall:setup` | リポジトリへの導入と更新（ルール、Issue テンプレート、TASK.md と依存関係の図の自動生成、ラベル、Milestone）。入れるファイルは GitHub のプラグインのリポジトリ（最新の `v*` タグ）を正本として取り込み、入れた版を記録する |
 | Skill（コマンド） | `/testfirst-waterfall:achieve` | Milestone を指定するだけで、紐付け・分解のあと、着手できる Issue を start → finish → マージで自律的に進める。人のレビューは目標の作業のあとに「まとめレビュー」の Issue でまとめて行う |
 | Skill（コマンド） | `/testfirst-waterfall:triage` | Issue と Milestone の紐付けを点検し、付け替える |
+| Skill（コマンド） | `/testfirst-waterfall:new-milestone` | Milestone（目標）を、目的・対象の工程・スコープ・完了条件・期限の説明付きで作る。同じ名前・範囲の重複・工程で切った名前を点検してから、承認を得て作る |
 | Skill（コマンド） | `/testfirst-waterfall:plan` | Milestone の目的から、V字の順序に沿って次の層の Issue を分解・起票 |
 | Skill（コマンド） | `/testfirst-waterfall:new-task` | Issue の起票と Sub-Issue の接続 |
 | Skill（コマンド） | `/testfirst-waterfall:start` | 着手（担当の割り当て、feature ブランチ、手順の開始） |
@@ -50,8 +51,8 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 ## 使い方
 
 1. プラグインをインストールする。
-2. 対象リポジトリで `/testfirst-waterfall:setup` を実行し、作られた PR をマージする。
-3. `/testfirst-waterfall:new-task req "ログイン機能" --milestone R1` から始める。
+2. 対象リポジトリで `/testfirst-waterfall:setup` を実行し、作られた PR をマージする（ファイルは GitHub のリポジトリの最新の `v*` タグから取り込む。`--ref main` などで版を選べる）。
+3. `/testfirst-waterfall:new-milestone "ログイン機能のリリース"` で目標を作り、`/testfirst-waterfall:plan` で Issue を洗い出す（1件ずつなら `/testfirst-waterfall:new-task req "ログイン機能" --milestone "ログイン機能のリリース"`）。
 4. `/testfirst-waterfall:start <番号>` → 作業 → `/testfirst-waterfall:finish` を繰り返す。
 5. Milestone が揃ったら `/testfirst-waterfall:release R1 v1.0.0`。
 
@@ -73,9 +74,11 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 | `confirm_req_assumptions` | `false` | `true` なら、要件の仮定を `decision` の Issue で確認するまで、その木の基本設計に進まない |
 | `stale_days` | `3` | TASK.md の「止まっている作業」に出すまでの、動きのない日数 |
 | `forecast_days` | `14` | 完了見込みの速度を出すのに使う、直近の日数 |
+| `upstream` | （`setup` が書く） | 入れたファイルの正本の版（`repo`・`ref`・`commit`・`version`）。次の `setup` の更新で、手を加えていないファイルと書き換えたファイルを見分ける基準になる。手で消さない |
 
 ## 変更履歴
 
+- 0.9.0：`new-milestone` を追加。目的・対象の工程・スコープ・完了条件・期限を聞き取り、同じ名前の目標、範囲の重複、工程で切った名前、確かめられない完了条件を点検してから、承認を得てテンプレートの説明付きで Milestone を作る（同じ名前の空の目標があれば説明を埋める）。作ったあと `milestone_scan.py scope` で対象の工程が読めることを確かめ、`plan` / `achieve` へつなぐ。Codex では `$testfirst-new-milestone`。`setup` が、リポジトリに入れるファイルを、インストール済みのプラグインのフォルダではなく GitHub のリポジトリ（`plugin.json` の `repository`、既定は最新の `v*` タグ、`--ref` で指定可）から取り込むように。入れた版を `.testfirst-waterfall.json` の `upstream` に記録し、更新モードでは、その版と比べて「手を加えていない古いファイル」（置き換える）と「リポジトリで書き換えたファイル」（差分を見せて決める）と「正本からなくなったファイル」を見分ける。`test.yml` は言語の準備とテストのコマンドを、`CLAUDE.md`・`AGENTS.md` は節の外を残す。プラグインが正本より古いとき、プラグインをローカルのフォルダから入れているときに知らせる。判定は `skills/setup/scripts/upstream.py`（`fetch` / `status` / `apply`）
 - 0.8.1：TASK.md の行に、閉じていない依存先（blocked by と本文の「依存:」）を `（待ち: #番号）` で出す。フェーズのラベルがなく `task` のラベルがある Issue を `[TASK]` と表示する。
 - 0.8.0：目標の完了条件を Issue に対応させる表（説明の各項目の「→ #番号」）を `plan` が作り、`achieve` が完了を判定する。人の作業 `ops`・人の判断 `decision` のラベルとテンプレートを追加し、AI は着手しない（`decision` は止まる Issue の blocked by）。`achieve` は要件の木ごとに縦に進める（`achieve_order`）、重い判断は `decision` の Issue に、要件の仮定の確認を選べる（`confirm_req_assumptions`）、マージ前に CI と分け直しを確かめ、完了後にクローズとリリースを提案する。紐付けの CI が要件・基本設計・詳細設計の PR で分け直しを検査する。TASK.md に「未リリース」と、期限順に積み上げた完了見込み、`[OPS]`・`[DECISION]` の表示。`setup` が手元と CI の言語の版、マージ後のブランチの自動削除を確かめる。規模の記載を必須に
 - 0.7.0：`plan` の骨組み（親1件につき1件の仮 Issue）を、実際の設計の単位に「分け直す」手順を追加。REQ / BD / DD の finish で `milestone_scan.py split-check` を実行し、仮のままの子があればゲートを満たさない。`start` は仮 Issue を確定するときに分け直す。`plan` は実装の Issue を作らない（フックが `phase:imp` ＋ `blocked-by-upstream` の起票を止める）。`triage` が規則に反する実装の仮 Issue を見つけて閉じる案を出す。TASK.md と図に「分け直し待ち」と「実装の仮 Issue」の印。完了見込みの速度で、極端に多く閉じた日を中央値の2倍までに抑える
@@ -98,10 +101,11 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 ```bash
 python3 -m pytest -q tests                                   # フックのテスト
 python3 -m pytest -q skills/setup/assets/scripts/tests       # TASK.md・依存関係の図の生成のテスト
-# tests/ にはフックと milestone_scan.py のテストも入っている
+# tests/ にはフック・milestone_scan.py・upstream.py（setup の正本の取り込み）のテストも入っている
 python3 tools/build_codex_assets.py                          # Codex 用の資材を生成（スキルやフックを直したら必ず実行）
 ```
 
 ## 制限
 
+- `setup` は正本を `gh` で読む。正本のリポジトリを読める GitHub のアカウントで `gh auth login` しておくこと。
 - フックはコマンド文字列を解析して判定する。エディタで書いたコミットメッセージや、変数経由の push 先などは検査できない。最終的な関門は GitHub のブランチ保護と CI に置くこと。

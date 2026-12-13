@@ -32,7 +32,7 @@ description: >
 gh api "repos/{owner}/{repo}/milestones?state=all" --jq '.[] | {number, title, due_on, open_issues, closed_issues}'
 gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due_on, state}'
 ```
-- 見つからなければ止めて、作るかユーザーに聞く。
+- 見つからなければ止めて、`$testfirst-new-milestone <名前>` で作るかユーザーに聞く（作ったら、この手順から続ける）。
 - 説明が空、またはテンプレートが未記入なら、`assets/milestone-template.md` の項目（目的、対象の工程、スコープ、完了条件、期限・制約）をユーザーに質問する。回答から説明文を作って示し、承認を得たら更新する（`-F description=@/tmp/milestone.md`）。
 - 期限（`due_on`）がなければ、期限のチェック（手順4）は「期限なし」として飛ばす。
 - **目標の切り方**：目標は「機能ごとに、要件から実装まで」（縦）で切ることを勧める。工程で切った目標（例：「設計を完了させる」）は、機能の目標と範囲が重なりやすく、どちらで進めるかが決まらずに止まりやすい。工程で切った目標を新しく作ろうとしているときは、機能ごとの目標に分ける案を先に示す（既存の目標を変えるかはユーザーが決める）。

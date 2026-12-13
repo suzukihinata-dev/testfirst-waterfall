@@ -66,6 +66,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | 状況 | 対応 |
 |---|---|
 | 今の Issue のテストリストに収まる | Issue 本文と詳細設計書のテストリストに1行足す |
+| 新しい目標（Milestone）が必要 | `$testfirst-new-milestone <名前>` で説明付きの目標を作る |
 | Milestone の範囲で、まとまった作業を洗い出したい | `$testfirst-plan <Milestone>` で分解する |
 | Milestone を最後まで進めたい | `$testfirst-achieve <Milestone>` |
 | Milestone の付いていない Issue がある | `$testfirst-triage` で付け先を決める |
@@ -86,6 +87,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 ## 6. 関連コマンド
 
 - Claude Code の `/testfirst-waterfall:setup`：リポジトリへの導入
+- `$testfirst-new-milestone [名前]`：Milestone（目標）を、目的・対象の工程・スコープ・完了条件・期限の説明付きで作る（既存の目標との重複を点検）
 - `$testfirst-plan <Milestone>`：Milestone の目的・対象の工程・期限から Issue を分解・起票する（下流は上流待ちの仮の Issue として）
 - `$testfirst-achieve <Milestone>`：Milestone を指定するだけで、紐付け → 分解 → 着手できる Issue を1件ずつ start → finish → マージで自律的に進める。人のレビューは保留し、目標の作業のあとに「まとめレビュー」の Issue でまとめて行う（`references/review.md`）
 - `$testfirst-triage`：Issue と Milestone の紐付けを点検し、付け先を提案して付け替える

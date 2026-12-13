@@ -22,7 +22,7 @@ description: >
    - Milestone（目標）は、Issue の工程を「対象の工程」に含む Open な目標から、`$testfirst-triage` と同じ規則で決める。
      1. 親の目標が、この工程を対象にしているなら、それ（例：BD の下の DD は、同じ「設計を完了させる」へ）。
      2. そうでなければ、この工程を対象にする目標（例：DD の下の IMP は「実装を完了させる」へ）。複数あれば候補を示して質問する。
-     3. 1つもなければ付けずに起票し（Backlog に入る）、目標を作るか「対象の工程」に追記するよう伝える。
+     3. 1つもなければ付けずに起票し（Backlog に入る）、目標を作る（`$testfirst-new-milestone`）か「対象の工程」に追記するよう伝える。
      - 引数で指定された Milestone が工程に合わないときは、そのまま付けずに確認する。
      - 迷ったら `python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/milestone_scan.py" scan` の「Milestone ごとの所見」で各目標の対象の工程を確かめる。
    - それでも決まらない値はユーザーに質問する。

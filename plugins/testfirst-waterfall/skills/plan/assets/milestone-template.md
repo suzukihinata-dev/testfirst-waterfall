@@ -20,3 +20,7 @@
 ## 期限・制約
 <!-- 期限は GitHub の Milestone の期日を使う。人数（並行して作業する人・エージェントの数）があれば書く -->
 - 
+
+## チーム
+<!-- エージェントのチームで進めるときのチーム名（.testfirst-waterfall/teams/<名前>.json。/testfirst-waterfall:teambuilding で作る）。
+     achieve / plan の --assign が書く。空ならひとりで進める。Issue のラベル team:<名前> が優先 -->

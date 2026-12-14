@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.9.1"
+  version: "0.10.0"
 ---
 
 # リポジトリへの導入・更新
@@ -53,7 +53,7 @@ metadata:
 5. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
 6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）を決める（§2、§2b、§2c）。
 7. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
-   - GitHub に作るもの：ラベル13種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
+   - GitHub に作るもの：ラベル15種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
    - 取り込む正本の版（リポジトリ、タグ、コミット）
    - リポジトリに追加するファイル（`upstream.py status --ref <版>` の結果。§4 の表）
    - `test_command`、`review`、`agents` の値
@@ -184,7 +184,7 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
    - `stale_days`・`forecast_days` がなければ追加する（TASK.md の「止まっている作業」と「完了見込み」）。
    - `achieve_order`（既定 `"tree"`）と `confirm_req_assumptions`（既定 `false`）がなければ追加する。
    - `agents` がなければ §2c で決めて追加する。`codex` を含むなら、`status` / `apply` に `--codex` を付ける（Codex 用のファイルも比べる）。
-   - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred`・`ops`・`decision` がなければ作る。
+   - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred`・`ops`・`decision`・`team-review`・`team-approved` がなければ作る。
    - `link-check.yml` を新しく入れる場合は、ブランチ保護の必須チェックに `link` を加えるよう案内する。
    - §2 の4（言語の版を手元と CI でそろえる）を確かめ、違えば合わせる案を出す。
    - `delete_branch_on_merge` が無効なら、有効にする案を出す（`gh api "repos/{owner}/{repo}" --jq .delete_branch_on_merge`）。

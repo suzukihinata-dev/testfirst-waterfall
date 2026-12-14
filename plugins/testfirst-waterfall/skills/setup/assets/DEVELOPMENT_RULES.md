@@ -367,6 +367,15 @@ GitHub では自分が作った PR を自分で Approve できないため、体
 - 受け入れるリスク：レビュー前のコードが develop に入る。main には入らない（release は人が行う）。
 - ブランチ保護で Approve を必須にすると、自律実行はマージできずに止まる。
 
+**エージェントのチーム（`/testfirst-waterfall:teambuilding`）**
+
+- チームは `.testfirst-waterfall/teams/<名前>.json` に、役割（`leader` 1人・`worker`・`reviewer`）、各役割が受け持つ工程、どのレビュアーが見るか、承認の方式（`approval`）、同時に進める数を定義する。定義の変更は PR で行い、人がマージする。
+- 割り当て：`achieve` / `plan` の `--assign <チーム>` で Milestone に（説明の「チーム」）、`new-task` / `start` の `--assign <チーム>` で Issue に（ラベル `team:<名前>`。Milestone より優先）。
+- 流れ：リーダーが着手できる Issue を、工程を受け持つメンバーに予約（Issue のコメントの印）して割り当てる → メンバーは自分専用の作業ツリーで start → 作業 → finish し、PR（`team-review`）を作る → 作者と別のレビュアーが確かめて承認か修正の依頼を記録する → リーダーが機械のゲートと範囲を確かめて承認し、マージする。
+- `approval: "team"`：レビュアーとリーダーの承認が PR の今のコミットにそろったら、人の承認を待たずにマージする（ラベル `team-approved`。まとめレビューの確認項目にしない）。`"human"`：AI のレビューのあとも `review-deferred` でマージし、まとめレビューで人が確かめる。
+- 修正の依頼の往復が上限（`review_rounds`）を超えた PR はマージせず、`decision` の Issue で人が決める。
+- 動かし方：リーダーのセッションがメンバーをサブエージェントとして起動する（`achieve --assign`）か、メンバーごとに別のセッションを開く（`achieve --as <メンバー>`。Claude Code と Codex を混ぜてよい）。
+
 ### 3.10 AI エージェント（Claude Code / Codex）
 
 どちらのエージェントでも、同じルールとフックで作業する。

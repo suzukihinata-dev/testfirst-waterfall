@@ -7,9 +7,9 @@ description: >
   the test-first waterfall method. It reads a Milestone's goal, phase scope and due date, lays out the
   whole V-model tree (REQ → BD → DD, with BD/DD filed as upstream-wait placeholders), checks the
   deadline, and files Issues after approval.
-argument-hint: "<Milestone 名・番号・URL> [--auto]（--auto で計画の承認を省略して起票）"
+argument-hint: "<Milestone 名・番号・URL> [--auto] [--assign <チーム>]（--auto で計画の承認を省略して起票。--assign でチームに任せる）"
 metadata:
-  version: "0.9.1"
+  version: "0.10.0"
 ---
 
 # Milestone からのタスク分解
@@ -96,7 +96,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 
 ### 4. 期限のチェック
 1. 見積もり：この Milestone の未完了の Issue（手順3で起票する予定の分を含む）の規模を合計する。規模は Issue 本文の「規模」欄（小・中・大）を使い、なければ「中」とする。換算は `.testfirst-waterfall.json` の `effort_days`（既定：小 0.5日、中 1日、大 2日）。
-2. 使える量：期限までの残り日数（今日を含まない営業日ではなく暦日。土日を除くかはユーザーの説明に従う）× 並行して作業する人数。人数が説明にもなければ、ユーザーに1回だけ聞き、答えがなければ1人と仮定して明記する。
+2. 使える量：期限までの残り日数（今日を含まない営業日ではなく暦日。土日を除くかはユーザーの説明に従う）× 並行して作業する人数。人数が説明にもなければ、ユーザーに1回だけ聞き、答えがなければ1人と仮定して明記する。チームが決まっていれば（`--assign`、または説明の「チーム」）、人数はチームの `max_parallel` と作業のメンバーの数の小さい方とし、AI のメンバーの速度は人と同じ換算の仮定だと明記する。
 3. 比べて、見積もりが使える量を超えるなら、計画の表より**先に**警告する。
    - 何人日の超過か、どの工程が多くを占めるかを示す。
    - 対策の案を2〜3個出す（例：範囲を一部の REQ に絞って残りを次の Milestone に移す／期限を延ばす／深さを絞る＝基本設計まででいったん区切る）。
@@ -128,9 +128,10 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 - 承認された付け替えを行う：`gh issue edit <番号> --milestone "<名前>"`
 - 「残す」に決まった Issue は、この Milestone の説明のスコープ「含まない」に追記する（承認を得た文面で。`gh api -X PATCH "repos/{owner}/{repo}/milestones/<番号>" -F description=@/tmp/milestone.md`）。
 - 1件ずつ結果を確かめ、失敗したら止めて報告する（途中まで作った Issue は消さない）。
+- `--assign <チーム>` があれば、`python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py" assign <チーム> --milestone "<Milestone>"` で Milestone の説明の「チーム」に記録する（先に `team.py validate <チーム>`。ほかのチームが書かれていれば、計画の承認と一緒に上書きの可否を確かめる）。対象の工程のうち受け持つ役割がない工程があれば、計画に書く（リーダーが自分で進める）。
 
 ### 7. 報告する
 - 起票した Issue（番号、タスクID、層、状態、親）と、付け替えた Issue。
 - 期限のチェックの結果（見積もり、使える量、超過の有無）。
-- 次に着手すべき Issue（上流待ちでないもののうち、上流の工程を優先）と、`/testfirst-waterfall:start <番号>`。
+- 次に着手すべき Issue（上流待ちでないもののうち、上流の工程を優先）と、`/testfirst-waterfall:start <番号>`。チームを割り当てたなら、`/testfirst-waterfall:achieve <Milestone>` でチームが並列に進めること。
 - 依存関係の図は数分後に `docs/DEPENDENCIES.md`（develop）に自動で出ることを伝える（GitHub 上で Mermaid の図として表示される）。

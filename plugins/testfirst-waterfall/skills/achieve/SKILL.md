@@ -6,10 +6,12 @@ description: >
   or "complete milestone 7" in a repository using the test-first waterfall method. Given only a
   Milestone, it links Issues to it, decomposes it with plan, then autonomously runs start → phase
   work → finish → merge for each ready Issue, deferring human review to one batch review Issue
-  that the user works through after the Milestone's work is done.
-argument-hint: "<Milestone 番号・名前・URL> [--review-each] [--max <件数>]"
+  that the user works through after the Milestone's work is done. With --assign <team> (or a team
+  recorded on the Milestone) it runs as the team's leader and works Issues in parallel through
+  member agents, reviewer approval and leader approval; with --as <member> it runs as one member.
+argument-hint: "<Milestone 番号・名前・URL> [--assign <チーム>] [--as <メンバー>] [--review-each] [--max <件数>]"
 metadata:
-  version: "0.9.1"
+  version: "0.10.0"
 ---
 
 # Milestone（目標）を完了させる（自律実行）
@@ -37,6 +39,8 @@ metadata:
 |---|---|
 | `--review-each` | 自律マージをやめ、PR ごとに人のレビューとマージを待つ（v0.5 までの動き）。PR を作ったら次の着手できる Issue へ進み、人の判断待ちだけになったら止まる |
 | `--max <件数>` | この実行でマージまで進める Issue の数の上限。省略時は、作業の Issue がなくなるか、止まる条件に当たるまで続ける |
+| `--assign <チーム>` | この Milestone をチームに任せる（`/testfirst-waterfall:teambuilding` で作ったチーム）。Milestone の説明の「チーム」に記録し、このセッションがリーダーになって「チームで進める」の手順で並列に進める。記録したあとは `--assign` なしでも同じチームで進む |
+| `--as <メンバー>` | 独立セッション方式。このセッションを、チームの1人のメンバー（例 `implementer-2`）として動かす（「独立セッション方式」）。リーダーのメンバー名を指定すると、サブエージェントを起動しないリーダーになる |
 
 ## 手順
 
@@ -58,6 +62,7 @@ metadata:
 4. 付け替え・起票・クローズの内容は、まとめレビューの Issue（手順4の1）に「範囲の調整」として記録する。`plan` の「範囲の重複（要判断）」の Issue は付け替えず、その Issue と同じ内容の起票もしない。どの目標で扱うかの判断として、まとめレビューの「範囲の調整」に一覧を書く。
 
 ### 3. 1件ずつ進める（繰り返し）
+チームが決まっているとき（`--assign`、または Milestone の説明の「チーム」）は、この手順の代わりに「チームで進める」に従う。
 1. `milestone_scan.py next "<Milestone>"` で状況を読み直す。
 2. 次の順で、取り組む Issue を1件決める。
    0. 「PR の判断待ち」に、前回の実行で作ってマージしていない PR（この Milestone の Issue のもの）があれば、手順5の CI の確認から再開する（`--review-each` のときを除く）。
@@ -89,6 +94,51 @@ metadata:
 `workflow` スキルの `references/review.md` の「まとめレビュー」に従う。
 1. Milestone にまとめレビューの Issue（`まとめレビュー: <Milestone 名>`、ラベル `review-batch`、同じ Milestone、担当はユーザー）がなければ作る。
 2. マージした PR ごとに、Issue の本文の末尾へ1項目を追記する（既存の行とチェックは変えない）。DD の PR には、DD のレビューの観点を子項目として付ける。PR の「仮定」も書き写す。
+3. チームの承認（`approval: team`）でマージした PR は、確認項目（チェックボックス）にしない。「## チームが承認した PR（参考）」に1行ずつ足す（`references/review.md` の「チームのレビュー」）。
+
+### チームで進める（`--assign <チーム>`、または Milestone の説明の「チーム」）
+スクリプト：`T="${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py"`。役割と連携の定義は `.testfirst-waterfall/teams/<チーム>.json`、レビューの観点は `references/review.md` の「チームのレビュー」。
+
+#### A. チームを決める（手順1・2のあと、手順3の代わりに）
+1. `--assign <チーム>` があれば、`python3 "$T" validate <チーム>` を通してから `python3 "$T" assign <チーム> --milestone "<Milestone>"` で Milestone の説明に記録する（ほかのチームが書かれていれば、上書きしてよいかユーザーに確かめる）。なければ `python3 "$T" resolve --milestone "<Milestone>"` で記録済みのチームを読む。
+2. 定義に問題があれば止まる（`teambuilding` を案内する）。出力の「受け持つ役割がありません」の工程は、リーダー（このセッション）が手順3と同じく自分で進める。
+3. `python3 "$T" show <チーム>` の役割・メンバーと、`approval`・`max_parallel`・`review_rounds` を読む。
+4. 実行方式を決める。
+   - サブエージェント（Agent ツール）を起動できるなら **リーダー方式**（B）。
+   - 起動できない（Codex など）なら、メンバーを順に演じて1件ずつ進める。ただし同じ文脈のレビューは「別の目」にならないので、`approval: team` でも人の承認は省かない（`review-deferred` でマージし、まとめレビューに確認項目として載せる）。並列にしたいときは、独立セッション方式（C）を案内する。
+
+#### B. リーダー方式（このセッションがリーダー）
+状態は GitHub に置く（予約は Issue のコメント、レビューと承認は PR のコメント）。サブエージェントの報告だけを信じず、毎回 GitHub から読み直す。
+1. **読み直す**：`milestone_scan.py next "<Milestone>" --member <リーダー> --json` と `python3 "$T" queue <チーム> <リーダー> --json`。
+2. **割り当てる**：進行中の数（`next` の「作業中」と、このチームの PR がある「PR の判断待ち」の合計。レビュー中の PR も枠を使う）が `max_parallel` に満たない間、「着手できる」を先頭から選ぶ（各行の `role` が受け持つ役割）。
+   1. その役割で、いま何も予約していないメンバーを1人選ぶ（全員ふさがっていれば次の Issue へ）。`role` がリーダーなら、手順3と同じく自分で進める（並列の枠を1つ使う）。
+   2. `python3 "$T" claim <番号> --team <チーム> --member <メンバー>` で予約する（exit 1 なら、ほかのセッションが取ったので次へ）。
+   3. `python3 "$T" brief <チーム> <メンバー> --issue <番号> --milestone "<Milestone>"` の指示書を prompt にして、サブエージェントを起動する（バックグラウンド、`isolation: "worktree"`、定義に `model` があれば指定）。指示書のほかに書き足すのは、Issue の番号とタイトルだけにする（リーダーの推測を渡さない）。
+3. **PR をレビューに回す**：`queue` の出力と、メンバーの報告で PR ができたら、作者の役割の `review_by` のレビュアーで、いま手の空いているメンバーを選び、`python3 "$T" brief <チーム> <レビュアー> --pr <PR番号>` でサブエージェントを起動する（作者とは別の、新しいエージェント。作者の報告や自分の見立ては渡さない）。
+4. **修正の依頼**：`queue` の「直す PR」が出たら、作者のメンバーに続きを頼む（同じサブエージェントに SendMessage、終わっていれば同じ指示書で新しく起動し、「PR #N の修正の依頼に対応する」と足す）。往復が `review_rounds` を超えたもの（「往復の上限に達した PR」）は、マージせず、人の判断として `decision` の Issue を起票し（問い：どちらの見解を採るか。PR と両者の主張へのリンク）、その Issue を止めて報告に回す。
+5. **承認してマージする**（`queue` の「承認してマージする PR」）：
+   1. 手順3の6の1・2（CI のチェックがすべて成功・Draft でない・分け直しの検査）を確かめる。PR が develop と衝突していれば、作者に `git merge origin/develop` で直してもらい、レビューからやり直す（コミットが変わると承認は無効になる）。
+   2. レビュアーのメモを読み、目標の範囲（Milestone の「スコープ」）から外れていないか、仮定が重い判断を含んでいないかを確かめる。問題があれば修正の依頼として作者に戻すか、`decision` を起票する。
+   3. 問題がなければ、承認を記録する：`python3 "$T" verdict <PR番号> --team <チーム> --member <リーダー> --approve --body-file <メモ>`。
+   4. `python3 "$T" approvals <PR番号>` が exit 0 なら、マージする。
+      - `approval: team`：`gh pr edit <PR番号> --add-label team-approved --remove-label team-review`、まとめレビューの「チームが承認した PR（参考）」に1行足す。
+      - `approval: human`：手順3の6と同じく `review-deferred` を付け、まとめレビューに確認項目として足す。
+      ```bash
+      gh pr merge <PR番号> --merge --delete-branch
+      ```
+   5. マージしたメンバーの予約は、Issue が閉じたので外さなくてよい。メンバーが途中で止まったときだけ、`python3 "$T" release <番号> --team <チーム> --member <メンバー> --by <リーダー> --force` で外し、報告に書く。
+6. 1に戻る。サブエージェントの完了の知らせを待つ間に、ほかの手順（割り当て・レビューの依頼）を進める。`--max` は、この実行でマージした数で数える。
+7. 止まる・完了するは手順5と同じ。加えて、作業中のサブエージェントが残っているうちは「完了」としない。止まるときは、作業中のメンバーと予約を報告に書く（再実行すると、予約のある Issue は作業中として続きから扱う）。
+
+#### C. 独立セッション方式（`--as <メンバー>`）
+メンバーごとに別のセッションを開き、それぞれ自分専用の作業ツリーで動かす（`git worktree add --detach ../<リポジトリ名>-<メンバー> origin/develop`。同じ作業ツリーで2つのセッションを動かさない）。手順1・2と「範囲の調整」・まとめレビュー・マージは、リーダーのセッションだけが行う。
+- **作業のメンバー**：`python3 "$T" brief <チーム> <メンバー> --milestone "<Milestone>"` の指示書に従い、次を繰り返す。
+  1. `python3 "$T" queue <チーム> <メンバー>` に「直す PR」があれば、先に直す。
+  2. `milestone_scan.py next "<Milestone>" --member <メンバー>` の「作業中」（自分の予約）があれば続ける。なければ「着手できる」（自分の役割の Issue だけが出る）の先頭を `claim` する（exit 1 なら次の行）。
+  3. `/testfirst-waterfall:start <番号> --as <メンバー>` → 工程の作業 → `/testfirst-waterfall:finish --as <メンバー>`（PR を作り、マージしない）。
+- **レビュアー**：`queue` の「レビューする PR」を先頭から `claim <PR番号>` し、指示書（`brief ... --pr <PR番号>`）のとおり確かめて `verdict` を記録する。
+- **リーダー**（`--as <リーダー>`）：手順1・2を行い、B の5（承認してマージ）と B の4（往復の上限）を繰り返す。サブエージェントは起動しない。受け持つ役割がない工程の Issue は自分で進める。
+- どのメンバーも、自分の受け持ちがなくなったら、何を待っているか（ほかのメンバーの作業・レビュー・人の判断）を報告して止まる。Claude Code では `/loop` で定期的に再実行してよい。
 
 ### 5. 止まる・完了する
 - **作業の Issue がすべて完了したら**：出力の「完了条件」を1項目ずつ確かめる（対応する Issue の完了に加えて、テストの実行や成果物の存在も見る）。「対応なし」や満たしていない項目は、不足分を Issue（開発・`ops`・`decision`）として起票し、開発の分は手順3へ戻る。そのうえで、まとめレビューの Issue をユーザーに渡す（何件の PR を、どの観点で見てほしいか、残っている人の作業と人の判断）。
@@ -97,7 +147,7 @@ metadata:
 
 ### 6. 報告する
 - 進捗（完了 / 全体）、期限と残りの見積もり（間に合わない見込みなら警告）。
-- この実行でマージした PR（Issue、タスクID、工程）と、止めた Issue とその理由。
+- この実行でマージした PR（Issue、タスクID、工程）と、止めた Issue とその理由。チームのときは、担当とレビュアーのメンバー、承認の方式（`team-approved` か `review-deferred` か）、作業中のメンバーと予約。
 - 記録した仮定と、起票した人の判断（`decision`）・人の作業（`ops`）。まとめレビューの Issue の URL と、残っている確認の件数。
 - 完了条件ごとの状況（満たした見込み／未完了／対応なし）。
 - 次の一手（再実行のコマンド `/testfirst-waterfall:achieve <Milestone>`、またはまとめレビュー）。
@@ -107,5 +157,6 @@ metadata:
 - 保留するのは人のレビューだけ。テスト、工程のゲート、CI、フックは飛ばさない。ブランチ保護を迂回しない。
 - マージするのは、この Milestone の Issue の PR だけ。main へのマージ、release、タグ、Milestone のクローズは行わない。
 - まとめレビューのチェックを AI が付けない。まとめレビューの Issue を AI が閉じない。
-- 1件ずつ進める。複数の Issue を1つのブランチや PR にまとめない。
+- 1件ずつ進める。複数の Issue を1つのブランチや PR にまとめない（チームで並列に進めるときも、メンバー1人が持つのは1件ずつ）。
+- チームで進めるとき：マージ・Milestone の説明・まとめレビューを書き換えるのはリーダーだけ。レビュアーは作者と別のエージェントにする。承認はコミットごとで、承認のあとに push されたら承認し直す。予約していない Issue に手を付けない。
 - まとめレビューで問題が見つかったら、`change-request` の Issue として起票し、同じ Milestone で直す（`workflow` スキルの「作業中に新しいタスクが出たとき」）。

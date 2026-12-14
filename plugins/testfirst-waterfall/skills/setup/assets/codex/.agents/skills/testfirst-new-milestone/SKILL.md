@@ -90,7 +90,7 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
 ### 8. 報告する
 - 作った Milestone：番号、名前、URL、期限、対象の工程。
 - 手順7で見つかった、この目標に入りそうな既存の Issue の数（付け替え・要判断）。
-- 次の一手：Issue を洗い出すなら `$testfirst-plan <名前>`、最後まで自律的に進めるなら `$testfirst-achieve <名前>`。
+- 次の一手：Issue を洗い出すなら `$testfirst-plan <名前>`、最後まで自律的に進めるなら `$testfirst-achieve <名前>`。エージェントのチームに任せるなら `$testfirst-achieve <名前> --assign <チーム>`（チームは `$testfirst-teambuilding` で作る。説明の「## チーム」に記録される）。
 - TASK.md と依存関係の図には、Milestone の変更をきっかけに自動で目標の見出しが出る（手動で実行しない）。
 
 ## 守ること

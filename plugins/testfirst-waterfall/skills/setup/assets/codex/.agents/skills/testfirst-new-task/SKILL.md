@@ -30,6 +30,7 @@ description: >
 2. 同じ内容の Open な Issue がないか検索する（`gh issue list --search "<キーワード> in:title" --state open`）。あれば起票せずにユーザーに示す。
 3. `.github/ISSUE_TEMPLATE/<フェーズ>.md` から本文を作り、分かっている欄（親 Issue、設計書のパス、テストリスト）を埋める。本文の冒頭に `> 規模: 小／中／大` を必ず書く（目安：小＝半日、中＝1日、大＝2日。完了見込みに使う）。
 4. 起票し、親があれば Sub-Issue として接続する（`../testfirst-workflow/references/github-ops.md` の「Issue」「Sub-Issue」）。
+   - `--assign <チーム>` があれば、`python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/team.py" assign <チーム> --issue <番号>` でラベル `team:<チーム>` を付ける（Milestone のチームより優先。先に `team.py validate <チーム>`）。
    - 親以外に完了を待つ Issue があれば、「blocked by」として登録し、本文の冒頭に `> 依存: #<番号>` と書く（同じ文書の「依存（blocked by）」）。
 5. 結果を報告する：Issue 番号、タスクID、URL、親子関係。
    - TASK.md と依存関係の図（`docs/DEPENDENCIES.md`）は自動で更新されるので、編集しない。

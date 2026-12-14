@@ -24,7 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "skills" / "setup" / "assets" / "codex"
-SKILLS = ["workflow", "new-milestone", "new-task", "start", "finish", "release", "plan", "triage", "achieve"]
+SKILLS = ["workflow", "new-milestone", "new-task", "start", "finish", "release", "plan", "triage", "achieve",
+          "teambuilding"]
 GENERATED_NOTE = "<!-- testfirst-waterfall プラグインから自動生成（tools/build_codex_assets.py）。直接編集しない。 -->"
 
 

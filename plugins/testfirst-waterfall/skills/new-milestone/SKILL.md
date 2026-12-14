@@ -9,7 +9,7 @@ description: >
   description after approval, and hands over to plan / achieve.
 argument-hint: "[目標の名前] [--due YYYY-MM-DD]"
 metadata:
-  version: "0.9.1"
+  version: "0.10.0"
 ---
 
 # 新しい Milestone（目標）を作る
@@ -91,7 +91,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/milestone_scan.py" scope 
 ### 8. 報告する
 - 作った Milestone：番号、名前、URL、期限、対象の工程。
 - 手順7で見つかった、この目標に入りそうな既存の Issue の数（付け替え・要判断）。
-- 次の一手：Issue を洗い出すなら `/testfirst-waterfall:plan <名前>`、最後まで自律的に進めるなら `/testfirst-waterfall:achieve <名前>`。
+- 次の一手：Issue を洗い出すなら `/testfirst-waterfall:plan <名前>`、最後まで自律的に進めるなら `/testfirst-waterfall:achieve <名前>`。エージェントのチームに任せるなら `/testfirst-waterfall:achieve <名前> --assign <チーム>`（チームは `/testfirst-waterfall:teambuilding` で作る。説明の「## チーム」に記録される）。
 - TASK.md と依存関係の図には、Milestone の変更をきっかけに自動で目標の見出しが出る（手動で実行しない）。
 
 ## 守ること

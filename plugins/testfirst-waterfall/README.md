@@ -9,6 +9,7 @@ V字モデルの上流工程でテストを先に書き、実装は Canon TDD �
 | Skill（自動） | `workflow` | 手法の手順書。フェーズごとの手順、二重ループ TDD、gh コマンド、pending テストの書き方 |
 | Skill（コマンド） | `/testfirst-waterfall:setup` | リポジトリへの導入と更新（ルール、Issue テンプレート、TASK.md と依存関係の図の自動生成、ラベル、Milestone）。入れるファイルは GitHub のプラグインのリポジトリ（最新の `v*` タグ）を正本として取り込み、入れた版を記録する |
 | Skill（コマンド） | `/testfirst-waterfall:achieve` | Milestone を指定するだけで、紐付け・分解のあと、着手できる Issue を start → finish → マージで自律的に進める。人のレビューは目標の作業のあとに「まとめレビュー」の Issue でまとめて行う |
+| Skill（コマンド） | `/testfirst-waterfall:teambuilding` | エージェントのチームを定義する（役割：リーダー・作業・レビュアー、受け持つ工程、誰が誰をレビューするか、承認の方式、同時に進める数）。`.testfirst-waterfall/teams/<名前>.json` に置き、`--assign <チーム>` で割り当てる |
 | Skill（コマンド） | `/testfirst-waterfall:triage` | Issue と Milestone の紐付けを点検し、付け替える |
 | Skill（コマンド） | `/testfirst-waterfall:new-milestone` | Milestone（目標）を、目的・対象の工程・スコープ・完了条件・期限の説明付きで作る。同じ名前・範囲の重複・工程で切った名前を点検してから、承認を得て作る |
 | Skill（コマンド） | `/testfirst-waterfall:plan` | Milestone の目的から、V字の順序に沿って次の層の Issue を分解・起票 |
@@ -30,6 +31,20 @@ V字モデルの上流工程でテストを先に書き、実装は Canon TDD �
 | `.codex/hooks.json`、`.codex/hooks/testfirst_guard.py` | 違反のブロック（Claude Code と同じ判定。`apply_patch` によるファイル編集も検査） |
 
 Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信頼済みにすると有効になる。Codex 用のファイルは `tools/build_codex_assets.py` でプラグインのスキルとフックから生成する（`--check` で最新か確認できる）。
+
+## マルチエージェント（チーム）
+
+`/testfirst-waterfall:teambuilding` でチームを作り、`--assign <チーム>` で割り当てると、複数のエージェントが並列に進める。
+
+| | 内容 |
+|---|---|
+| 役割 | `leader`（1人。割り当て・承認・マージ）、`worker`（受け持つ工程の Issue を start → finish で PR に）、`reviewer`（作者と別の目で確かめ、承認か修正の依頼を記録） |
+| 割り当て | Milestone：`achieve` / `plan` の `--assign`（説明の「## チーム」）。Issue：`new-task` / `start` の `--assign`（ラベル `team:<名前>`、Milestone より優先） |
+| 動かし方 | リーダー方式：`achieve <Milestone> --assign <チーム>` のセッションが、メンバーを worktree で分離したサブエージェントとして起動する。独立セッション方式：メンバーごとに別のセッションで `achieve <Milestone> --as <メンバー>`（Claude Code と Codex を混ぜてよい） |
+| 衝突を防ぐ仕組み | Issue と PR の予約（コメントの印。先に書いた方が勝つ）、メンバーごとの作業ツリー、マージ・Milestone・まとめレビューはリーダーだけが書く |
+| 承認 | `approval: "team"`：PR の今のコミットにレビュアー → リーダーの承認がそろったら、ユーザーの承認を待たずにマージ（`team-approved`）。`"human"`：AI のレビューのあともまとめレビューで人が確かめる（`review-deferred`）。テスト・ゲート・CI・フック・ブランチ保護はどちらでも飛ばさない |
+
+判定と記録は `skills/workflow/scripts/team.py`（`validate` / `show` / `brief` / `assign` / `claim` / `release` / `verdict` / `approvals` / `queue`）。同じ GitHub アカウントでは自分の PR を Approve できないので、チームの承認は PR のコメントの印で記録する。
 
 ## フックがブロックする操作
 
@@ -78,6 +93,7 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 
 ## 変更履歴
 
+- 0.10.0：マルチエージェントに対応。`teambuilding` を追加し、エージェントのチームの役割（`leader` / `worker` / `reviewer`）、受け持つ工程、レビューの連携（`review_by`）、承認の方式（`approval`）、同時に進める数（`max_parallel`）、往復の上限（`review_rounds`）を `.testfirst-waterfall/teams/<名前>.json` に定義する（雛形 `standard` / `small` / `design` / `impl`）。`achieve` / `plan` の `--assign <チーム>` で Milestone に（説明の「## チーム」）、`new-task` / `start` の `--assign` で Issue に（ラベル `team:<名前>`）割り当てる。`achieve` は、リーダー方式（サブエージェントを worktree で並列に起動）と独立セッション方式（`--as <メンバー>`）で進め、Issue と PR はコメントの印で予約する。`approval: "team"` なら、PR の今のコミットにレビュアーとリーダーの承認がそろうと、ユーザーの承認を待たずに `team-approved` でマージする（まとめレビューの確認項目にしない）。往復の上限を超えた PR は `decision` に回す。`start` は `team-approved` の DD を、レビューのゲートを満たしたものとして扱う。`milestone_scan.py next` に `--team` / `--member`（予約・他チームのラベル・受け持つ役割）。ラベル `team-review` / `team-approved`。Milestone のテンプレートに「## チーム」。判定は `skills/workflow/scripts/team.py`。Codex では `$testfirst-teambuilding`
 - 0.9.1：ラベル `maintenance` の Issue（setup の導入・更新など）を、分け直しの検査（紐付けの CI `link` の 7 と `milestone_scan.py split-check`）から外す。setup の Issue は `phase:bd` と `maintenance` なので、0.9.0 では導入・更新の PR が「子の DD Issue がありません」で必ず失敗していた
 - 0.9.0：`new-milestone` を追加。目的・対象の工程・スコープ・完了条件・期限を聞き取り、同じ名前の目標、範囲の重複、工程で切った名前、確かめられない完了条件を点検してから、承認を得てテンプレートの説明付きで Milestone を作る（同じ名前の空の目標があれば説明を埋める）。作ったあと `milestone_scan.py scope` で対象の工程が読めることを確かめ、`plan` / `achieve` へつなぐ。Codex では `$testfirst-new-milestone`。`setup` が、リポジトリに入れるファイルを、インストール済みのプラグインのフォルダではなく GitHub のリポジトリ（`plugin.json` の `repository`、既定は最新の `v*` タグ、`--ref` で指定可）から取り込むように。入れた版を `.testfirst-waterfall.json` の `upstream` に記録し、更新モードでは、その版と比べて「手を加えていない古いファイル」（置き換える）と「リポジトリで書き換えたファイル」（差分を見せて決める）と「正本からなくなったファイル」を見分ける。`test.yml` は言語の準備とテストのコマンドを、`CLAUDE.md`・`AGENTS.md` は節の外を残す。プラグインが正本より古いとき、プラグインをローカルのフォルダから入れているときに知らせる。判定は `skills/setup/scripts/upstream.py`（`fetch` / `status` / `apply`）
 - 0.8.1：TASK.md の行に、閉じていない依存先（blocked by と本文の「依存:」）を `（待ち: #番号）` で出す。フェーズのラベルがなく `task` のラベルがある Issue を `[TASK]` と表示する。
@@ -102,7 +118,7 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 ```bash
 python3 -m pytest -q tests                                   # フックのテスト
 python3 -m pytest -q skills/setup/assets/scripts/tests       # TASK.md・依存関係の図の生成のテスト
-# tests/ にはフック・milestone_scan.py・upstream.py（setup の正本の取り込み）のテストも入っている
+# tests/ にはフック・milestone_scan.py・team.py（チーム）・upstream.py（setup の正本の取り込み）のテストも入っている
 python3 tools/build_codex_assets.py                          # Codex 用の資材を生成（スキルやフックを直したら必ず実行）
 ```
 

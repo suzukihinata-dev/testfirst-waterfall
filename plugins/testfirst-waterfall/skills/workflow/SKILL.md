@@ -8,7 +8,7 @@ description: >
   test-first waterfall method. It defines how to run V-model phases with tests written first,
   implement with Canon TDD, and manage tasks only through GitHub Issues.
 metadata:
-  version: "0.9.1"
+  version: "0.10.0"
 ---
 
 # テストファースト・ウォーターフォール（作業手順）
@@ -69,6 +69,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | 新しい目標（Milestone）が必要 | `/testfirst-waterfall:new-milestone <名前>` で説明付きの目標を作る |
 | Milestone の範囲で、まとまった作業を洗い出したい | `/testfirst-waterfall:plan <Milestone>` で分解する |
 | Milestone を最後まで進めたい | `/testfirst-waterfall:achieve <Milestone>` |
+| 複数のエージェントで並列に進めたい | `/testfirst-waterfall:teambuilding` でチーム（役割と連携）を作り、`/testfirst-waterfall:achieve <Milestone> --assign <チーム>` |
 | Milestone の付いていない Issue がある | `/testfirst-waterfall:triage` で付け先を決める |
 | 人が行う作業・人が決めること | ラベル `ops`／`decision` の Issue にする（AI は着手しない。`decision` は止まる Issue の blocked by に） |
 | 新しい作業だが設計は変わらない | `/testfirst-waterfall:new-task` で起票し、今の Issue の親の Sub-Issue にする |
@@ -81,8 +82,9 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `references/tdd-loop.md`：二重ループ TDD の詳細とコミットの規律
 - `references/github-ops.md`：Issue・Sub-Issue・Milestone・PR の `gh` コマンド集
 - `references/pending-tests.md`：言語ごとの pending テストの書き方と検査方法
-- `references/review.md`：レビューのゲート（`approve` / `self`）の満たし方と確認方法
-- `scripts/milestone_scan.py`：Issue と Milestone の点検（`scan`）、Milestone の範囲の点検（`scope <Milestone>`：範囲の重複）、分け直しの検査（`split-check <番号>`：REQ / BD / DD のゲート）、Milestone の次に着手する Issue の判定（`next <Milestone>`）。読み取り専用
+- `references/review.md`：レビューのゲート（`approve` / `self`）の満たし方と確認方法、まとめレビュー、チームのレビュー（レビュアー → リーダーの承認）
+- `scripts/milestone_scan.py`：Issue と Milestone の点検（`scan`）、Milestone の範囲の点検（`scope <Milestone>`：範囲の重複）、分け直しの検査（`split-check <番号>`：REQ / BD / DD のゲート）、Milestone の次に着手する Issue の判定（`next <Milestone> [--team <チーム>] [--member <メンバー>]`）。読み取り専用
+- `scripts/team.py`：エージェントのチームの定義（`.testfirst-waterfall/teams/<名前>.json`）の検査と表示（`validate`・`show`）、メンバーへの指示書（`brief`）、割り当て（`assign`・`resolve`）、Issue と PR の予約（`claim`・`release`）、レビューと承認の記録と判定（`verdict`・`approvals`）、メンバーごとの受け持ち（`queue`）
 
 ## 6. 関連コマンド
 
@@ -91,6 +93,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `/testfirst-waterfall:plan <Milestone>`：Milestone の目的・対象の工程・期限から Issue を分解・起票する（下流は上流待ちの仮の Issue として）
 - `/testfirst-waterfall:achieve <Milestone>`：Milestone を指定するだけで、紐付け → 分解 → 着手できる Issue を1件ずつ start → finish → マージで自律的に進める。人のレビューは保留し、目標の作業のあとに「まとめレビュー」の Issue でまとめて行う（`references/review.md`）
 - `/testfirst-waterfall:triage`：Issue と Milestone の紐付けを点検し、付け先を提案して付け替える
+- `/testfirst-waterfall:teambuilding [チーム名]`：エージェントのチームの役割（リーダー・作業・レビュアー）と連携、承認の方式を定義する。`achieve` / `plan` / `start` / `new-task` の `--assign <チーム>` で割り当てる
 - `/testfirst-waterfall:new-task`：Issue の起票（Sub-Issue の接続まで）
 - `/testfirst-waterfall:start <番号>`：着手（担当の割り当て、ブランチ作成、手順の開始）
 - `/testfirst-waterfall:finish`：ゲートの確認と PR の作成

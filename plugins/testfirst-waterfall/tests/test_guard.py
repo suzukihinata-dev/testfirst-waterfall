@@ -312,9 +312,11 @@ def test_codex_references_have_no_plugin_root():
 
 def test_codex_has_every_command_skill_and_the_scan_script():
     names = {d.name for d in (CODEX / ".agents" / "skills").iterdir()}
-    for s in ("plan", "new-milestone", "new-task", "start", "finish", "release", "triage", "achieve", "workflow"):
+    for s in ("plan", "new-milestone", "new-task", "start", "finish", "release", "triage", "achieve", "workflow",
+              "teambuilding"):
         assert f"testfirst-{s}" in names
     assert (CODEX / ".agents" / "skills" / "testfirst-workflow" / "scripts" / "milestone_scan.py").exists()
+    assert (CODEX / ".agents" / "skills" / "testfirst-workflow" / "scripts" / "team.py").exists()
 
 
 def test_codex_hooks_json_commands_work_in_a_repo(repo):

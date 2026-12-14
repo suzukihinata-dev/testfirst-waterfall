@@ -19,6 +19,10 @@
       - 着手できる Issue（既定は要件の木ごとに縦に。設定 achieve_order が phase なら工程の上流から横に）、
         作業中、PR の判断待ち、人の判断（decision）、人の作業（ops）、待ち（上流・依存）、
         完了条件と Issue の対応、完了数、残りの見積もり
+      --team <名前> / --member <メンバー>（チームで進めるとき。team.py）
+        - チームは省略すると Milestone の説明の「チーム」。Issue に別のチームのラベル team:<名前> があれば「ほかの人が担当」
+        - 予約（Issue のコメントの印）を読み、ほかのメンバーの予約は作業中（リーダー）／ほかの人が担当（作業のメンバー）
+        - 着手できる Issue に、受け持つ役割（role）を付ける。作業のメンバーには自分の役割の Issue だけを出す
 
   共通オプション: --json（機械向けの出力）
 
@@ -499,10 +503,20 @@ def next_status(data: dict, spec: str, today: date) -> dict:
     prs = _pr_index(data.get("prs", []))
     me = data.get("me")
     effort = {**DEFAULT_EFFORT, **(data.get("effort_days") or {})}
+    team = data.get("team")            # チームの定義（team.py）。None ならひとりで進める
+    claims = data.get("claims") or {}  # Issue 番号 → 予約しているメンバー
+    member = data.get("member")
+    if team:
+        import team as _team           # 同じフォルダ（循環を避けて、使うときだけ読む）
+        my = _team.member_info(team, member) if member else None
+        my_kind = my["kind"] if my else "leader"
 
     def item(i, why=""):
-        return {"number": i["number"], "task_id": task_id(i, style), "phase": phase_of(i),
-                "title": i["title"], "why": why}
+        row = {"number": i["number"], "task_id": task_id(i, style), "phase": phase_of(i),
+               "title": i["title"], "why": why}
+        if team:
+            row["role"] = _team.route(team, phase_of(i))
+        return row
 
     ready, doing, human, waiting, others, review, ops, decisions = [], [], [], [], [], [], [], []
     for i in sorted(members, key=lambda x: (PHASES.index(phase_of(x)) if phase_of(x) else 9, x["number"])):
@@ -521,12 +535,25 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         assignees = [a["login"] for a in i.get("assignees", [])]
         parent = by_num.get(i.get("parent_number"))
         open_blockers = [b for b in blockers_of(i) if b in by_num and by_num[b]["state"] == "open"]
-        if pr:
+        other_team = next((x[5:] for x in _labels(i) if x.startswith("team:") and x[5:]), None)
+        if other_team and other_team == (team or {}).get("name"):
+            other_team = None
+        holder = claims.get(i["number"])
+        if other_team and not pr:
+            others.append(item(i, f"チーム {other_team} の担当（Issue のラベル）"))
+        elif pr:
             gate = "レビュー（DD のゲート）とマージ" if phase_of(i) == "DD" else "マージ"
             human.append({**item(i, f"PR #{pr['number']} の{gate}待ち"), "pr": pr["number"],
                           "url": pr.get("url"), "draft": pr.get("isDraft", False)})
         elif assignees and me not in assignees:
             others.append(item(i, f"@{', @'.join(assignees)} が担当"))
+        elif team and holder and holder != member:
+            if my_kind == "leader":
+                doing.append(item(i, f"{holder} が作業中"))
+            else:
+                others.append(item(i, f"{holder} が作業中"))
+        elif team and holder:
+            doing.append(item(i, "自分が予約（作業の続き）"))
         elif parent and parent["state"] == "open":
             waiting.append(item(i, f"親 #{parent['number']}（{phase_of(parent) or '?'}）が未完了"))
         elif open_blockers:
@@ -548,6 +575,9 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         ready.sort(key=lambda x: (flag[roots[x["number"]]], roots[x["number"]],
                                   PHASES.index(x["phase"]) if x["phase"] else 9, x["number"]))
 
+    if team and my_kind == "worker":   # 作業のメンバーには、自分の役割が受け持つ Issue だけ
+        ready = [x for x in ready if x.get("role") == my["role"]]
+
     open_members = [i for i in members if i["state"] == "open"]
     open_work = [i for i in open_members if REVIEW_BATCH not in _labels(i)]
     remaining = sum(effort.get(size_of(i), 1) for i in open_work)
@@ -562,6 +592,8 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         "work_complete": bool(members) and not open_work,
         "ready": ready, "doing": doing, "human": human, "waiting": waiting, "others": others, "review": review,
         "ops": ops, "decisions": decisions, "criteria": criteria_of(ms, by_num), "order": data.get("order", "tree"),
+        "team": (team or {}).get("name"), "member": member,
+        "max_parallel": (team or {}).get("max_parallel") if team else None,
     }
 
 
@@ -661,6 +693,9 @@ def format_next(r: dict) -> str:
         when = f"あと {left} 日" if left >= 0 else f"⚠ 期限を {-left} 日過ぎています"
         out.append(f"- 期限 {m['due']}（{when}）、残りの見積もり {r['remaining_days']:g} 人日")
     out.append(f"- 対象の工程：{'・'.join(m['scope']) if m['scope'] else '未記入'}（{m['scope_source']}）")
+    if r.get("team"):
+        out.append(f"- チーム：{r['team']}（同時に最大 {r['max_parallel']} 件）"
+                   + (f"、{r['member']} として見ている" if r.get("member") else ""))
     if not r["total"]:
         out.append("- Issue がありません。紐付け（triage）と分解（plan）で範囲を整えてください。")
     if r["complete"]:
@@ -675,6 +710,7 @@ def format_next(r: dict) -> str:
         rows = r[key]
         out.append(f"## {title}（{len(rows)}）")
         out += [f"- #{x['number']} {x['task_id']} [{x['phase'] or '?'}] {x['title']}"
+                + (f" → {x['role']}" if x.get("role") and key == "ready" else "")
                 + (f" — {x['why']}" if x["why"] else "") for x in rows] or ["- なし"]
         out.append("")
     out += ["## 完了条件", "", *_format_criteria(r.get("criteria", []))]
@@ -746,6 +782,33 @@ def load() -> dict:
             "order": cfg.get("achieve_order", "tree")}
 
 
+def load_team_state(data: dict, spec: str, name: str | None, member: str | None) -> None:
+    """チームで進めるときに、チームの定義と、Milestone の作業中の Issue の予約を data に足す。"""
+    import team as _team
+    ms = resolve_milestone(spec, data["milestones"])
+    name = name or _team.team_of_milestone(ms)
+    if not name:
+        if member:
+            raise SystemExit("--member を使うには、チーム（--team か Milestone の説明の「チーム」）が必要です。")
+        return
+    try:
+        team = _team.load_valid_team(name)
+    except (FileNotFoundError, ValueError, json.JSONDecodeError) as e:
+        raise SystemExit(f"エラー: {e}")
+    if member and not _team.member_info(team, member):
+        raise SystemExit(f"`{member}` はチーム `{name}` のメンバーではありません。")
+    claims = {}
+    for i in data["issues"]:
+        if "pull_request" in i or i.get("state") != "open" or not i.get("assignees"):
+            continue
+        if not (i.get("milestone") and i["milestone"]["title"] == ms["title"]):
+            continue
+        owner = _team.owner_from_comments(_team.comments(data["repo"], i["number"]))
+        if owner:
+            claims[i["number"]] = owner["member"]
+    data.update({"team": team, "claims": claims, "member": member})
+
+
 def _gh_git_root() -> str:
     res = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     return res.stdout.strip() or "."
@@ -765,6 +828,8 @@ def main(argv: list[str] | None = None) -> int:
     s2 = sub.add_parser("next", help="Milestone を進めるための状況")
     s2.add_argument("milestone")
     s2.add_argument("--json", action="store_true")
+    s2.add_argument("--team", help="チームの名前（省略すると Milestone の説明の「チーム」）")
+    s2.add_argument("--member", help="このメンバーとして見る（チームのとき）")
     args = ap.parse_args(argv)
 
     data = load()
@@ -780,6 +845,7 @@ def main(argv: list[str] | None = None) -> int:
         r = scope_check(data, args.milestone, today)
         print(json.dumps(r, ensure_ascii=False, indent=2) if args.json else format_scope(r))
     else:
+        load_team_state(data, args.milestone, args.team, args.member)
         r = next_status(data, args.milestone, today)
         print(json.dumps(r, ensure_ascii=False, indent=2) if args.json else format_next(r))
     return 0

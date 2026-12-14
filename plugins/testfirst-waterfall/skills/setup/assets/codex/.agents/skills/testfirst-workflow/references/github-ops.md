@@ -94,7 +94,11 @@ gh label create review-batch --color 993556 --description "まとめレビュー
 gh label create review-deferred --color D4537E --description "レビューを保留してマージした PR" --force
 gh label create ops --color 854F0B --description "人が行う作業（AI は着手しない）" --force
 gh label create decision --color 3C3489 --description "人の判断待ち（止まる Issue の blocked by にする）" --force
+gh label create team-review --color 0E8A16 --description "チームのレビュー待ちの PR" --force
+gh label create team-approved --color 2EA44F --description "レビュアーとリーダーの承認でマージした PR" --force
 ```
+
+チームを作ったら（`teambuilding`）、そのチームのラベル `team:<名前>` も作る（`team.py assign --issue` も、なければ作る）。
 
 ## Pull Request
 

@@ -8,7 +8,7 @@ description: >
   test-first waterfall method. It defines how to run V-model phases with tests written first,
   implement with Canon TDD, and manage tasks only through GitHub Issues.
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # テストファースト・ウォーターフォール（作業手順）
@@ -72,6 +72,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | 複数のエージェントで並列に進めたい | `/testfirst-waterfall:teambuilding` でチーム（役割と連携）を作り、`/testfirst-waterfall:achieve <Milestone> --assign <チーム>` |
 | Milestone の付いていない Issue がある | `/testfirst-waterfall:triage` で付け先を決める |
 | 人が行う作業・人が決めること | ラベル `ops`／`decision` の Issue にする（AI は着手しない。`decision` は止まる Issue の blocked by に） |
+| 人の判断を聞きたい・答えを反映したい | `/testfirst-waterfall:makedecision` が、判断が要るものを集めて対応する Issue のコメントで聞き、コメントの答え（`決定: A`）を止まっていた Issue・Milestone・まとめレビューへ反映する |
 | 新しい作業だが設計は変わらない | `/testfirst-waterfall:new-task` で起票し、今の Issue の親の Sub-Issue にする |
 | 設計の変更が必要 | 実装を止める。`change-request` ラベルの BD / DD Issue を起票し、ユーザーに報告して指示を待つ |
 | 要件があいまい | 推測で実装せず、ユーザーに質問する |
@@ -85,6 +86,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `references/review.md`：レビューのゲート（`approve` / `self`）の満たし方と確認方法、まとめレビュー、チームのレビュー（レビュアー → リーダーの承認）
 - `scripts/milestone_scan.py`：Issue と Milestone の点検（`scan`）、Milestone の範囲の点検（`scope <Milestone>`：範囲の重複）、分け直しの検査（`split-check <番号>`：REQ / BD / DD のゲート）、Milestone の次に着手する Issue の判定（`next <Milestone> [--team <チーム>] [--member <メンバー>]`）。読み取り専用
 - `scripts/team.py`：エージェントのチームの定義（`.testfirst-waterfall/teams/<名前>.json`）の検査と表示（`validate`・`show`）、メンバーへの指示書（`brief`）、割り当て（`assign`・`resolve`）、Issue と PR の予約（`claim`・`release`）、レビューと承認の記録と判定（`verdict`・`approvals`）、メンバーごとの受け持ち（`queue`）
+- `scripts/decisions.py`：人の判断の一覧（`collect`：反映を待つ・答え待ち・まだ聞いていない候補）、Issue のコメントでの問い（`ask`）と反映の記録（`applied`）
 
 ## 6. 関連コマンド
 
@@ -94,6 +96,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `/testfirst-waterfall:achieve <Milestone>`：Milestone を指定するだけで、紐付け → 分解 → 着手できる Issue を1件ずつ start → finish → マージで自律的に進める。人のレビューは保留し、目標の作業のあとに「まとめレビュー」の Issue でまとめて行う（`references/review.md`）
 - `/testfirst-waterfall:triage`：Issue と Milestone の紐付けを点検し、付け先を提案して付け替える
 - `/testfirst-waterfall:teambuilding [チーム名]`：エージェントのチームの役割（リーダー・作業・レビュアー）と連携、承認の方式を定義する。`achieve` / `plan` / `start` / `new-task` の `--assign <チーム>` で割り当てる
+- `/testfirst-waterfall:makedecision [<Milestone>|#<Issue>]`：人の判断が要るものを集めて、対応する Issue のコメントにまとめて書き、コメントに書かれた答えを、止まっていた Issue・Milestone・まとめレビュー・起票へ反映する
 - `/testfirst-waterfall:new-task`：Issue の起票（Sub-Issue の接続まで）
 - `/testfirst-waterfall:start <番号>`：着手（担当の割り当て、ブランチ作成、手順の開始）
 - `/testfirst-waterfall:finish`：ゲートの確認と PR の作成

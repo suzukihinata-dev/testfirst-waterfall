@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # リポジトリへの導入・更新

@@ -8,7 +8,7 @@ description: >
   for the agent team's review instead of merging.
 argument-hint: "[Issue番号] [--as <メンバー>]（番号を省略するとブランチ名から判定）"
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # 完了（ゲートの確認と PR 作成）

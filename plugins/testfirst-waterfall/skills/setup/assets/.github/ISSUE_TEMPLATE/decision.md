@@ -18,4 +18,4 @@ labels: ["decision"]
 - #
 
 ## 結論
-<!-- 決まったら書いて、この Issue を閉じる -->
+<!-- 決まったら書いて、この Issue を閉じる。コメントで「決定: A」と答えてもよい（/testfirst-waterfall:makedecision が結論を書いて閉じ、止まっている Issue などへ反映する） -->

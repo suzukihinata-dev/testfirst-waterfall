@@ -8,7 +8,7 @@ description: >
   it hands the Issue to an agent team; with --as <member> it starts as that team member.
 argument-hint: "<Issue番号> [--assign <チーム>] [--as <メンバー>]（番号を省略すると自分に割り当てられた Open な Issue から選ぶ）"
 metadata:
-  version: "0.10.0"
+  version: "0.11.0"
 ---
 
 # タスクへの着手
@@ -28,8 +28,9 @@ metadata:
 
 1. 対象の Issue を決める。
    - 番号の指定がなければ、`gh issue list --assignee @me --state open` と、担当者なしの Open な Issue を示し、ユーザーに選んでもらう。
-2. Issue を読む（`gh issue view <番号> --json number,title,body,labels,milestone,assignees,state`）。
-   - ラベル `ops`（人の作業）・`decision`（人の判断）の Issue には着手しない。人が行うものであることを伝え、`decision` なら問いと選択肢を示して判断を求める。
+2. Issue を読む（`gh issue view <番号> --json number,title,body,labels,milestone,assignees,state,comments`）。
+   - ラベル `ops`（人の作業）・`decision`（人の判断）の Issue には着手しない。人が行うものであることを伝え、`decision` なら `/testfirst-waterfall:makedecision #<番号>` で、問いと選択肢をその Issue のコメントに書き、答え方（コメントに `決定: A`）を案内する。
+   - 本文の「## 前提となる判断」と、コメントの判断の記録（`<!-- testfirst-decision:` の印の付いたコメント）を読み、その結論に従って作業する。問いのコメントに答えが書かれていて、まだ反映されていなければ（`decisions.py collect` の「反映を待つ判断」）、先に `makedecision` で反映する。
    - 他の人が担当している場合は、着手せずにユーザーに確認する。
    - ラベル `phase:*` がなければ、ユーザーに確認して付ける。
 3. 依存を確認する。親 Issue（`gh api repos/{owner}/{repo}/issues/<番号>/parent`）の成果物（設計書、先に書いたテスト）が develop にあるか確かめる。なければ止めて報告する。

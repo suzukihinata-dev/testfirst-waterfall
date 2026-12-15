@@ -9,7 +9,7 @@ description: >
 argument-hint: "<Milestone 名（複数可）> <バージョン>（例: \"ログイン機能のリリース\" v1.0.0）"
 disable-model-invocation: true
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # リリース（ST フェーズ）
@@ -37,7 +37,7 @@ main / develop へのローカルでのマージと直接の push はフック�
    - pending が残っていないか確認する（`workflow` スキルの `references/pending-tests.md` の release 前の検査）。1件でもあれば止めて報告する。
 
 4. **CI での検査（必須）**
-   release ブランチの最新コミットで、Test ワークフローの `test`・`tooling`・`no-pending` がすべて成功していることを確かめる。main 向けの PR ではイベントが来ないことがあるため、**release ブランチへの push の実行結果を正とする**。
+   release ブランチの最新コミットで、Test ワークフローの `test` が成功していることを確かめる（生成スクリプトのテストと pending の検査は、`test` の中の step。0.11 までの版のワークフローなら、`tooling`・`no-pending` のジョブも成功していること）。main 向けの PR ではイベントが来ないことがあるため、**release ブランチへの push の実行結果を正とする**。
    ```bash
    sha=$(git rev-parse HEAD)
    run=$(gh run list --workflow test.yml --branch release/<バージョン> --limit 10 \

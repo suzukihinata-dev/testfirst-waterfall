@@ -21,8 +21,9 @@ description: >
 
 - **Milestone を指定することは、その範囲の自律実行を許可すること。** 範囲は、Milestone の説明の「対象の工程」と「スコープ（含む／含まない）」、つまり Milestone に入っている Issue の集合。ユーザーは「#7 を完了させて」と言うだけでよい。
 - **人のレビューは、目標の作業が終わってからまとめて行う。** 実行中は、PR ごとのレビュー（DD のレビューのゲートを含む）を保留し、AI がマージして先へ進む。保留した PR はすべて「まとめレビュー」の Issue（ラベル `review-batch`）に記録する。この Issue が閉じるまで、Milestone は完了しない。
-- **機械のゲートは保留しない。** テスト（`test_command`）、工程のゲート（`finish` の確認）、CI（`test`・`tooling`・`link`）、フックのルールは、すべて満たしてからマージする。
-- **1件ずつ、要件の木ごとに縦に進める。** 着手できる Issue（親と依存先が完了している、担当がいない）を選び、`start` → 工程の作業 → `finish` → マージを繰り返す。既定（設定 `achieve_order: "tree"`）では、着手済みの要件の木を実装と受入テストの接続まで通してから、次の木へ進む（動くものと仮定の当否を早く確かめるため）。`"phase"` にすると、全要件 → 全基本設計 →…と工程ごとに横に進む。
+- **機械のゲートは保留しない。** テスト（`test_command`）、工程のゲート（`finish` の確認）、CI（`test`・`link`）、フックのルールは、すべて満たしてからマージする。
+- **1つのブランチで1件ずつ、要件の木ごとに縦に進める。** 着手できる Issue（親と依存先が完了している、担当がいない）を選び、`start` → 工程の作業 → `finish` → マージを繰り返す。規模「小」の木では、要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（`testfirst-workflow` スキルの `references/phases.md` の「まとめた PR」）。既定（設定 `achieve_order: "tree"`）では、着手済みの要件の木を実装と受入テストの接続まで通してから、次の木へ進む（動くものと仮定の当否を早く確かめるため）。`"phase"` にすると、全要件 → 全基本設計 →…と工程ごとに横に進む。
+- **CI を待つあいだも止まらない。** PR を作ったら、CI の結果を待たずに、着手できるほかの Issue（その PR の Issue に依存しないもの）へ進む。マージは自動マージ（`gh pr merge --auto`）に任せ、通ったことをあとで確かめる。runner が少ないと CI の待ちが長く、待つあいだ何も進まないため。CI を待つ PR は3本までにする（develop との衝突を増やさないため）。
 - **人の作業（`ops`）と人の判断（`decision`）には着手しない。** 一覧にして報告し、判断を待つ Issue の下流だけを止めて、ほかは進める。判断は `$testfirst-makedecision` の手順で、対応する Issue のコメントに問いとしてまとめ、答えがコメントに書かれたら、実行のたびに反映してから進む。
 - **目標の完了は、完了条件で判定する。** Issue をすべて閉じても、完了条件の各項目に対応する Issue（説明の「→ #番号」）が満たされていなければ完了ではない。
 - **状態は毎回 GitHub から読み直す。** 途中で止まっても、再実行すると続きから進む。
@@ -61,34 +62,44 @@ description: >
 3. 規則に反する実装の仮 Issue（`milestone_scan.py scan` の同名の表のうち、この Milestone のもの）は、`not planned` で閉じる（実装の Issue は詳細設計の finish で起票し直される）。
 4. 付け替え・起票・クローズの内容は、まとめレビューの Issue（手順4の1）に「範囲の調整」として記録する。`plan` の「範囲の重複（要判断）」の Issue は付け替えず、その Issue と同じ内容の起票もしない。どの目標で扱うかの判断として、まとめレビューの「範囲の調整」に一覧を書く。
 
-### 3. 1件ずつ進める（繰り返し）
+### 3. 進める（繰り返し）
 チームが決まっているとき（`--assign`、または Milestone の説明の「チーム」）は、この手順の代わりに「チームで進める」に従う。
 1. `milestone_scan.py next "<Milestone>"` で状況を読み直す。Issue を1件終えるごとに、手順1の2（答えの出た判断の反映）も行う。
-2. 次の順で、取り組む Issue を1件決める。
-   0. 「PR の判断待ち」に、前回の実行で作ってマージしていない PR（この Milestone の Issue のもの）があれば、手順5の CI の確認から再開する（`--review-each` のときを除く）。
+2. **CI を待っている PR を先に片付ける**（`--review-each` のときを除く）。「PR の判断待ち」のうち、この Milestone の Issue の PR を1本ずつ見る（`gh pr view <PR番号> --json state,mergedAt,autoMergeRequest,isDraft` と `gh pr checks <PR番号>`）。前回の実行で作ったものも同じに扱う。
+   - **マージ済み**：手順4の記録（まとめレビュー）をして、`git fetch origin develop` で develop を最新にする。
+   - **CI が失敗**：今のブランチの作業をコミットしてから、その PR のブランチに切り替えて直し、push する（手順6の失敗の扱い）。直したら元のブランチに戻る。
+   - **CI がすべて成功していて、自動マージを使っていない**（`autoMergeRequest` が空）：手順6でマージする。
+   - **develop と衝突**：その PR のブランチで `git merge origin/develop` して直し、push する。
+   - **CI がまだ終わっていない**：待たずに次へ。
+3. 次の順で、取り組む Issue を1件決める。
    1. 「作業中（自分）」があれば、その続き（ブランチ `feature/<タスクID>-…` に切り替える）。
-   2. なければ「着手できる」の先頭。
-   3. どちらもなければ、手順5へ。
-3. `$testfirst-start <番号>` の手順で着手する。DD のレビューが保留（PR にラベル `review-deferred`）でも、IMP に着手してよい。
-4. `testfirst-workflow` スキルの `references/phases.md` の、その工程の作業を行う（IMP は `references/tdd-loop.md` の Canon TDD）。
+   2. なければ「着手できる」の先頭。ただし、CI を待つ PR が3本あるときは新しく着手せず、4へ。
+   3. どちらもなく、CI を待つ PR があれば、1本を `gh pr checks <PR番号> --watch` で待ってから1へ戻る。
+   4. どれもなければ、手順5へ。
+4. `$testfirst-start <番号>` の手順で着手する。DD のレビューが保留（PR にラベル `review-deferred`）でも、IMP に着手してよい。
+5. `testfirst-workflow` スキルの `references/phases.md` の、その工程の作業を行う（IMP は `references/tdd-loop.md` の Canon TDD）。
+   - **まとめた PR**：要件（または基本設計）の分け直しで、子の基本設計（または詳細設計）がただ1件になり、親と子の規模がどちらも「小」なら、子の作業も同じブランチで続けて行い、1つの PR にする（`references/phases.md` の「まとめた PR」）。それ以外は、子は子の PR で進める。
    - Issue・設計書・Milestone の記述から決められない判断は、重さで扱いを分ける。
      - **小さい判断**（その Issue の中で閉じる、あとで直しても影響が小さい）：いちばん妥当な読み方を選んで進め、PR の本文の `## 仮定（まとめレビューで確認）` に書く。
      - **重い判断**（範囲や方針が変わる、下流の多くの Issue の前提になる、外部の人や運用が関わる）：ラベル `decision` の Issue を起票し（テンプレート `decision.md`）、止まる Issue の blocked by に登録する。この Issue は進めずに、次の着手できる Issue へ移る。
    - 設定 `confirm_req_assumptions` が `true` のときは、要件の PR をマージしたあと、その PR に仮定があれば `decision` の Issue「要件 #<番号> の仮定の確認」を起票し、子の基本設計の blocked by に登録する（その木は確認まで止まり、ほかの木を進める）。
-5. `$testfirst-finish` の手順で、ゲートを確かめて PR を作り、CI を待つ（セルフレビューのコメントは投稿しない。手順4で記録する）。
+6. `$testfirst-finish` の手順で、ゲートを確かめて PR を作る（セルフレビューのコメントは投稿しない。手順4で記録する）。CI の結果は待たない（手順3の2で確かめる）。
    - CI が失敗したら、原因を直して再実行する。2回直しても通らなければ、その Issue を止めて報告に回し、ほかの着手できる Issue へ進む。
-6. **マージ**（`--review-each` のときは行わず、次の Issue へ）：
-   1. CI のチェックがすべて成功し、PR が Draft でないことを確かめる（`gh pr checks <PR番号>`）。ブランチ保護で必須チェックを設定できないリポジトリ（無料プランの private など）もあるので、ここで必ず確かめる。
-   2. 要件・基本設計・詳細設計の PR なら、分け直しの検査 `python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/milestone_scan.py" split-check <Issue番号>` が通ることを確かめる（CI の `link` も同じ検査をする）。通らなければ子の Issue を分け直してから戻る。
-   3. まとめレビューに記録する（手順4の2）。
-   4. ラベルを付けてマージし、develop を最新にする。
+7. **マージ**（`--review-each` のときは行わず、次の Issue へ）：
+   1. 要件・基本設計・詳細設計の PR なら、分け直しの検査 `python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/milestone_scan.py" split-check <Issue番号>` が通ることを確かめる（まとめた PR は、閉じる Issue それぞれで。CI の `link` も同じ検査をする）。通らなければ子の Issue を分け直してから戻る。
+   2. ラベルを付ける：`gh pr edit <PR番号> --add-label review-deferred`
+   3. **自動マージを使えるとき**（`gh repo view --json autoMergeAllowed` が true で、develop の必須チェックに `test` と `link` がある：`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts`）は、CI の途中でも自動マージを予約して、次の Issue へ進む。CI がすべて通ると GitHub がマージする。まとめレビューへの記録は、マージを確かめたとき（手順3の2）に行う。
       ```bash
-      gh pr edit <PR番号> --add-label review-deferred
+      gh pr merge <PR番号> --auto --merge
+      ```
+      必須チェックがないと、自動マージは CI を待たずにマージしてしまう。使えないときは、予約しない。
+   4. **使えないとき**（無料プランの private リポジトリなど、必須チェックを設定できない）は、CI のチェックがすべて成功し、PR が Draft でないことを確かめてから（`gh pr checks <PR番号>`。`link` が skipping なら、本文の編集か Re-run で実際の結果を出す）、まとめレビューに記録して（手順4の2）マージする。CI がまだなら、手順3の2で通ったのを見てからマージする。
+      ```bash
       gh pr merge <PR番号> --merge --delete-branch
-      git switch develop && git pull --ff-only
+      git fetch origin develop
       ```
    5. ブランチ保護（Approve が必須など）でマージできない場合は、保護を迂回せず（`--admin` は使わない）止まり、ブランチ保護の設定（Approve を必須にしない）を案内する。
-7. `--max` に達したら手順5へ。そうでなければ1へ戻る。
+8. `--max` に達したら手順5へ。そうでなければ1へ戻る。
 
 ### 4. まとめレビューの記録
 `testfirst-workflow` スキルの `references/review.md` の「まとめレビュー」に従う。
@@ -117,12 +128,12 @@ description: >
 3. **PR をレビューに回す**：`queue` の出力と、メンバーの報告で PR ができたら、作者の役割の `review_by` のレビュアーで、いま手の空いているメンバーを選び、`python3 "$T" brief <チーム> <レビュアー> --pr <PR番号>` でサブエージェントを起動する（作者とは別の、新しいエージェント。作者の報告や自分の見立ては渡さない）。
 4. **修正の依頼**：`queue` の「直す PR」が出たら、作者のメンバーに続きを頼む（同じサブエージェントに SendMessage、終わっていれば同じ指示書で新しく起動し、「PR #N の修正の依頼に対応する」と足す）。往復が `review_rounds` を超えたもの（「往復の上限に達した PR」）は、マージせず、人の判断として `decision` の Issue を起票し（問い：どちらの見解を採るか。PR と両者の主張へのリンク）、その Issue を止めて報告に回す。
 5. **承認してマージする**（`queue` の「承認してマージする PR」）：
-   1. 手順3の6の1・2（CI のチェックがすべて成功・Draft でない・分け直しの検査）を確かめる。PR が develop と衝突していれば、作者に `git merge origin/develop` で直してもらい、レビューからやり直す（コミットが変わると承認は無効になる）。
+   1. CI のチェックがすべて成功し、PR が Draft でないこと（`gh pr checks <PR番号>`）と、手順3の7の1（分け直しの検査）を確かめる。PR が develop と衝突していれば、作者に `git merge origin/develop` で直してもらい、レビューからやり直す（コミットが変わると承認は無効になる）。
    2. レビュアーのメモを読み、目標の範囲（Milestone の「スコープ」）から外れていないか、仮定が重い判断を含んでいないかを確かめる。問題があれば修正の依頼として作者に戻すか、`decision` を起票する。
    3. 問題がなければ、承認を記録する：`python3 "$T" verdict <PR番号> --team <チーム> --member <リーダー> --approve --body-file <メモ>`。
    4. `python3 "$T" approvals <PR番号>` が exit 0 なら、マージする。
       - `approval: team`：`gh pr edit <PR番号> --add-label team-approved --remove-label team-review`、まとめレビューの「チームが承認した PR（参考）」に1行足す。
-      - `approval: human`：手順3の6と同じく `review-deferred` を付け、まとめレビューに確認項目として足す。
+      - `approval: human`：手順3の7と同じく `review-deferred` を付け、まとめレビューに確認項目として足す。
       ```bash
       gh pr merge <PR番号> --merge --delete-branch
       ```
@@ -144,6 +155,7 @@ description: >
 - **作業の Issue がすべて完了したら**：出力の「完了条件」を1項目ずつ確かめる（対応する Issue の完了に加えて、テストの実行や成果物の存在も見る）。「対応なし」や満たしていない項目は、不足分を Issue（開発・`ops`・`decision`）として起票し、開発の分は手順3へ戻る。そのうえで、`makedecision` の手順4で、まだ聞いていない判断（`decision` の Issue、まとめレビューの仮定、範囲の重複）を対応する Issue のコメントに書き（自律実行の中なので示さずに書いてよい）、まとめレビューの Issue をユーザーに渡す（何件の PR を、どの観点で見てほしいか、残っている人の作業と人の判断）。
 - **まとめレビューが閉じていて、完了条件をすべて満たしていたら**（再実行したとき）：Milestone のクローズと、リリース（`$testfirst-release <Milestone> <版>`）を提案する。どちらもユーザーの確認を得てから行う。リリースしないまま次の目標へ進むと、main が古いまま変更が溜まる（TASK.md の「未リリース」に出る）。
 - 止まる条件に当たったときも、止まる前に `makedecision` の手順4で、まだ聞いていない判断をコメントに書く（人が答えれば、次の実行で反映して進む）。
+- 止まる前に、CI を待つ PR がなくなるまで手順3の2を繰り返す（自動マージを予約した PR は、マージされたかを確かめてまとめレビューに記録する。待っても終わらないものは、PR と状態を報告に書く）。
 - **止まる条件**：残りが人の作業・人の判断・まとめレビューだけになった、範囲が決められない（手順1の4）、ブランチ保護でマージできない、CI を2回直しても通らない Issue しか残らない、ほかの人の担当や外部の待ちしか残らない、`--max` に達した。いずれも、何を待っているかを示して終わる。再実行すると続きから進む。
 
 ### 6. 報告する
@@ -159,6 +171,7 @@ description: >
 - 保留するのは人のレビューだけ。テスト、工程のゲート、CI、フックは飛ばさない。ブランチ保護を迂回しない。
 - マージするのは、この Milestone の Issue の PR だけ。main へのマージ、release、タグ、Milestone のクローズは行わない。
 - まとめレビューのチェックを AI が付けない。まとめレビューの Issue を AI が閉じない。
-- 1件ずつ進める。複数の Issue を1つのブランチや PR にまとめない（チームで並列に進めるときも、メンバー1人が持つのは1件ずつ）。
+- 1つのブランチと PR で扱う Issue は1件。例外は、規模「小」の木で、親とただ1つの子（要件と基本設計、または基本設計と詳細設計）をまとめるときだけ（チームで並列に進めるときも、メンバー1人が持つのは1件ずつ）。
+- CI を待つ PR は3本まで。自動マージは、develop の必須チェックに `test` と `link` があるリポジトリでだけ使う。
 - チームで進めるとき：マージ・Milestone の説明・まとめレビューを書き換えるのはリーダーだけ。レビュアーは作者と別のエージェントにする。承認はコミットごとで、承認のあとに push されたら承認し直す。予約していない Issue に手を付けない。
 - まとめレビューで問題が見つかったら、`change-request` の Issue として起票し、同じ Milestone で直す（`testfirst-workflow` スキルの「作業中に新しいタスクが出たとき」）。

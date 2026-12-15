@@ -9,7 +9,7 @@ description: >
   deadline, and files Issues after approval.
 argument-hint: "<Milestone 名・番号・URL> [--auto] [--assign <チーム>]（--auto で計画の承認を省略して起票。--assign でチームに任せる）"
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # Milestone からのタスク分解
@@ -37,6 +37,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 - 説明が空、またはテンプレートが未記入なら、`assets/milestone-template.md` の項目（目的、対象の工程、スコープ、完了条件、期限・制約）をユーザーに質問する。回答から説明文を作って示し、承認を得たら更新する（`-F description=@/tmp/milestone.md`）。
 - 期限（`due_on`）がなければ、期限のチェック（手順4）は「期限なし」として飛ばす。
 - **目標の切り方**：目標は「機能ごとに、要件から実装まで」（縦）で切ることを勧める。工程で切った目標（例：「設計を完了させる」）は、機能の目標と範囲が重なりやすく、どちらで進めるかが決まらずに止まりやすい。工程で切った目標を新しく作ろうとしているときは、機能ごとの目標に分ける案を先に示す（既存の目標を変えるかはユーザーが決める）。
+- **保守・基盤の目標は V 字にしない。** 目標の中身が CI の設定、開発用のツール、リポジトリの設定のような保守の作業なら、REQ → BD → DD の木を作らず、ラベル `maintenance` の Issue（`/testfirst-waterfall:new-task maint`）を作る案を示す（`workflow` スキルの `references/phases.md` の「保守・基盤の作業」：まず計測と試し、その数字で受入基準を書き、1つの PR で直す）。機能の変更が混ざる部分だけを、機能の木にする。決めるのはユーザー（`--auto` のときは、この案を報告に書き、機能の木として扱う）。
 - **完了条件は、確かめられる文にする**（例：「対応必須の自治体すべてで、クロール先が確認済み」）。機能を作るだけでは満たせない条件（実データの投入、人の確認、運用）も、ここに書く。
 
 ### 2. 現状のツリーを把握する
@@ -102,6 +103,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
    - 対策の案を2〜3個出す（例：範囲を一部の REQ に絞って残りを次の Milestone に移す／期限を延ばす／深さを絞る＝基本設計まででいったん区切る）。
    - 決めるのはユーザー。勝手に範囲を削らない。
 4. 見積もりは目安であることを必ず書く（規模の換算は仮定）。
+5. 設定に `ci_runners`・`ci_minutes` があれば、`milestone_scan.py next` の「CI」の行（残りの PR の数 × CI 1回の時間 ÷ runner の台数）も示す。runner が少ないと、作業の量とは別に CI の待ちが期限を左右する。チームの `max_parallel` が runner の台数より多いときは、並べても CI の待ちが伸びるだけだと警告する。規模「小」の木は、工程をまとめた PR（`references/phases.md` の「まとめた PR」）で PR の数を減らせることも書く。
 
 ### 5. 計画を示す
 計画の表は3つ：(b) と (c) の付け替えの表（Issue、今の目標 → 付け先、理由。(c) は「移す／残す」の選択欄付き）、と起票の表（下）。
@@ -112,7 +114,8 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 
 ### 6. 起票する（承認後）
 - `/testfirst-waterfall:new-task` と同じ手順で起票する（テンプレート、ラベル `phase:*`、Milestone、親への Sub-Issue 接続）。親から順に起票し、子を親につなぐ。
-- 追加で、ラベル `planned` を付ける。上流待ちの Issue には `blocked-by-upstream` も付ける。なければ作る。
+- 追加で、ラベル `planned` を付ける。上流待ちの Issue には `blocked-by-upstream` も付ける。なければ先に作る。
+- **ラベル・Milestone・本文（下の冒頭の行を含む）は、1件につき `gh issue create` の1回で付ける。** 起票のあとでラベルや本文を足すと、そのたびに Issue のイベントが起きる。チームのラベル `team:<チーム>` を付けるときも、起票の1回に入れる。
   ```bash
   gh label create planned --color 888780 --description "plan で起票" --force
   gh label create blocked-by-upstream --color D3D1C7 --description "上流の完了待ち（着手不可）" --force

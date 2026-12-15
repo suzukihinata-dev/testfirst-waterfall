@@ -8,7 +8,7 @@ description: >
   it hands the Issue to an agent team; with --as <member> it starts as that team member.
 argument-hint: "<Issue番号> [--assign <チーム>] [--as <メンバー>]（番号を省略すると自分に割り当てられた Open な Issue から選ぶ）"
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # タスクへの着手
@@ -52,3 +52,9 @@ metadata:
 8. `workflow` スキルを読み、`references/phases.md` のこのフェーズの節に従って作業を始める。
    - IMP の場合は `references/tdd-loop.md` の二重ループで進める。最初の一手は「テストリストから1項目選び、失敗するテストを1つ書く」。
 9. 作業が終わったら `/testfirst-waterfall:finish` を実行する。
+
+## まとめた PR（規模「小」の木）
+要件（または基本設計）の分け直しで、子の基本設計（または詳細設計）がただ1件になり、親と子の本文の規模がどちらも「小」なら、子を別のブランチで始めずに、親のブランチで続けてよい（`workflow` スキルの `references/phases.md` の「まとめた PR」）。
+- 子にも担当を付け（`gh issue edit <子の番号> --add-assignee @me`）、上の手順3の分け直しと同じく、本文の空欄を親の成果物から埋めて「上流完了後に確定」を消し、ラベル `blocked-by-upstream` を外す。
+- 子の工程の作業を、親のブランチのまま行う（手順3の「親の成果物が develop にあるか」は、同じブランチにあることで満たす）。
+- 詳細設計と実装はまとめない（実装は、詳細設計のレビューのゲートのあとで始める）。

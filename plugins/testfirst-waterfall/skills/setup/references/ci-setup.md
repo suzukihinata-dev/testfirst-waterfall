@@ -2,6 +2,14 @@
 
 `.github/workflows/test.yml` の `# --- setup: begin ---` から `# --- setup: end ---` までを、下のブロックで置き換える。`Run tests` の `run:` は `.testfirst-waterfall.json` の `test_command` にする。インデントは `steps:` の要素（6スペース）に揃える。
 
+`Run changed tests` の `run:` は、上流の PR（変えたのが `docs/` とテストのファイルだけ）で、変わったテストのファイルだけを流すコマンドにする。ファイルは環境変数 `$CHANGED_TESTS` に空白区切りで入る。ファイルを渡せない言語は、`test_command` と同じにする（全テストを流す）。
+
+| 言語 | `Run changed tests` の `run:` |
+|---|---|
+| Python（pytest） | `python3 -m pytest -q $CHANGED_TESTS` |
+| Node（jest / vitest） | `npm test -- $CHANGED_TESTS` |
+| Rust・Java・C / C++ | `test_command` と同じ |
+
 ## Python
 ```yaml
       # --- setup: begin ---

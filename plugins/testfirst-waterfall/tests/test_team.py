@@ -411,3 +411,22 @@ def test_verdict_flow_reviewer_then_leader_then_approvals(fakegh, tmp_path):
     assert fakegh("verdict", "10", "--team", "alpha", "--member", "leader", "--approve").returncode == 0
     r = fakegh("approvals", "10", "--json")
     assert r.returncode == 0 and json.loads(r.stdout)["approved"] is True
+
+
+# ---------- CI の runner の台数（v0.12.0） ----------
+
+def test_validate_warns_when_max_parallel_exceeds_ci_runners(tmp_path):
+    t = std(max_parallel=3)
+    assert not any("runner" in w for w in T.validate(t, "alpha")[1])
+    assert any("CI の runner の台数（1" in w for w in T.validate(t, "alpha", ci_runners=1)[1])
+    assert not any("runner" in w for w in T.validate(t, "alpha", ci_runners=3)[1])
+    (tmp_path / ".testfirst-waterfall.json").write_text(json.dumps({"ci_runners": 2}))
+    assert T.ci_runners(tmp_path) == 2
+    (tmp_path / ".testfirst-waterfall.json").write_text(json.dumps({"ci_runners": None}))
+    assert T.ci_runners(tmp_path) is None
+
+
+def test_next_warns_when_the_team_runs_more_prs_than_runners():
+    from milestone_scan import ci_estimate
+    est = ci_estimate({"ci_runners": 1}, [{}, {}], 3)
+    assert est["hours"] is None and "runner 1 台で順に流れる" in est["warning"]

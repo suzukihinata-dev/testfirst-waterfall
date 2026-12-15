@@ -205,3 +205,97 @@ def test_marketplace_sources_finds_the_marketplace_that_lists_the_plugin(tmp_pat
     (tmp_path / ".claude" / "plugins" / "known_marketplaces.json").write_text(json.dumps(known))
     assert u.marketplace_sources(tmp_path) == [{"marketplace": "mine", "source": "directory",
                                                 "where": str(tmp_path / "mine")}]
+
+
+# ---------- runs-on と、変わったテストだけを流すコマンド（v0.12.0） ----------
+
+NEW_YML = """jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # --- setup: begin ---
+      - uses: actions/setup-python@v5
+      # --- setup: end ---
+      - name: Run tests
+        if: steps.plan.outputs.full == 'true'
+        run: python3 -m pytest -q
+      - name: Run changed tests
+        if: steps.plan.outputs.full != 'true'
+        env:
+          CHANGED_TESTS: x
+        run: python3 -m pytest -q $CHANGED_TESTS
+"""
+OLD_YML = """jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # --- setup: begin ---
+      - uses: actions/setup-python@v5
+      # --- setup: end ---
+      - name: Run tests
+        run: python3 -m pytest -q
+  tooling:
+    runs-on: ubuntu-latest
+"""
+SYNC = "jobs:\n  sync:\n    runs-on: ubuntu-latest\n    steps: []\n"
+SYNC_NEW = "jobs:\n  sync:\n    runs-on: ubuntu-latest\n    steps: [new]\n"
+
+
+@pytest.mark.parametrize("cmd,expected", [
+    ("python3 -m pytest -q", "python3 -m pytest -q $CHANGED_TESTS"),
+    ("npm test", "npm test -- $CHANGED_TESTS"),
+    ("npm test -- --silent", "npm test -- --silent $CHANGED_TESTS"),
+    ("npx vitest run", "npx vitest run $CHANGED_TESTS"),
+    ("cargo test", "cargo test"),
+    ("./gradlew test", "./gradlew test"),
+])
+def test_changed_tests_command(cmd, expected):
+    assert u.changed_tests_command(cmd) == expected
+
+
+def test_runs_on_is_not_a_customization_and_is_kept_on_update(tmp_path):
+    base = make_root(tmp_path / "base", {".github/workflows/test.yml": OLD_YML,
+                                         ".github/workflows/sync-tasks.yml": SYNC})
+    new = make_root(tmp_path / "new", {".github/workflows/test.yml": NEW_YML,
+                                       ".github/workflows/sync-tasks.yml": SYNC_NEW})
+    repo = tmp_path / "repo"
+    (repo / ".github/workflows").mkdir(parents=True)
+    # runner を mac-mini に変え、Node のテストにしているリポジトリ（設定に runs_on はない）
+    (repo / ".github/workflows/test.yml").write_text(
+        OLD_YML.replace("ubuntu-latest", "[self-hosted, mac-mini]")
+        .replace("python3 -m pytest -q", "npm test").replace("setup-python@v5", "setup-node@v4"))
+    (repo / ".github/workflows/sync-tasks.yml").write_text(SYNC.replace("ubuntu-latest", "[self-hosted, mac-mini]"))
+    items = by_dst(u.plan_sync(repo, new, base, codex=False))
+    assert items[".github/workflows/test.yml"]["status"] == "outdated"
+    assert items[".github/workflows/sync-tasks.yml"]["status"] == "outdated"
+    u.apply_sync(repo, list(items.values()))
+    test_yml = (repo / ".github/workflows/test.yml").read_text()
+    assert "runs-on: [self-hosted, mac-mini]" in test_yml and "tooling" not in test_yml
+    assert "setup-node@v4" in test_yml
+    assert "        run: npm test\n" in test_yml and "run: npm test -- $CHANGED_TESTS" in test_yml
+    assert "if: steps.plan.outputs.full == 'true'" in test_yml
+    assert (repo / ".github/workflows/sync-tasks.yml").read_text() == SYNC_NEW.replace(
+        "ubuntu-latest", "[self-hosted, mac-mini]")
+    # 次の更新でも、書き換えとはみなさない
+    left = {it["dst"]: it["status"] for it in u.plan_sync(repo, new, new, codex=False)}
+    assert left[".github/workflows/test.yml"] == "same" and left[".github/workflows/sync-tasks.yml"] == "same"
+
+
+def test_runs_on_from_the_config_wins_and_can_be_written_per_workflow(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".github/workflows").mkdir(parents=True)
+    (repo / ".github/workflows/test.yml").write_text(NEW_YML)
+    (repo / ".github/workflows/sync-tasks.yml").write_text(SYNC)
+    cfg = {"runs_on": {"default": ["self-hosted", "mac-mini"], "sync-tasks": "ubuntu-latest"}}
+    (repo / ".testfirst-waterfall.json").write_text(json.dumps(cfg))
+    changed = u.write_runs_on(repo, ["test.yml", "sync-tasks.yml", "link-check.yml"])
+    assert changed == [{"file": ".github/workflows/test.yml", "runs_on": "[self-hosted, mac-mini]"}]
+    assert "runs-on: [self-hosted, mac-mini]" in (repo / ".github/workflows/test.yml").read_text()
+    assert u.runs_on_value({"runs_on": {"default": ""}}, "test") is None
+    assert u.runs_on_value({}, "test") is None
+    # 書き込み（apply）でも設定が優先する
+    new = make_root(tmp_path / "new", {".github/workflows/sync-tasks.yml": SYNC_NEW})
+    (repo / ".github/workflows/sync-tasks.yml").write_text(SYNC.replace("ubuntu-latest", "macos"))
+    items = u.plan_sync(repo, new, new, codex=False)
+    u.apply_sync(repo, [dict(it, status="outdated") for it in items])
+    assert "runs-on: ubuntu-latest" in (repo / ".github/workflows/sync-tasks.yml").read_text()

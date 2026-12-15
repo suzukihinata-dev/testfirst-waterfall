@@ -141,7 +141,7 @@ tests/
 - 親子以外の依存は、B に A を「blocked by」として登録し（Issue の画面の Relationships、または API）、B の本文の冒頭に `> 依存: #A` と書く。図はどちらも読む。
 - ノードの色：緑＝完了、黄＝作業中、灰の破線＝待ち（上流待ち、または親か依存先が未完了）、青＝着手できる、白の点線＝別の Milestone の Issue。
 - 依存が循環していると、図の前に「循環している依存」として一覧が出る。見つけたら親子か依存を見直す。
-- Sub-Issue と「blocked by」の付け外しだけでは再生成されない（GitHub Actions にそのきっかけがない）。次に Issue が変わったときか、毎日の定期実行で反映される。
+- ラベル・担当・本文の編集と、Sub-Issue・「blocked by」の付け外しだけでは再生成されない（編集のたびに起動して、PR の CI と runner を取り合わないため）。次の PR のマージ（develop への push）か、毎日の定期実行で反映される。
 
 ### 1.6 自動生成の仕組み
 
@@ -149,9 +149,9 @@ tests/
 |---|---|
 | `scripts/gen_tasks.py` | Issue 一覧と親子・依存を取得し、TASK.md・ARCHIVE.md・DEPENDENCIES.md を生成する（標準ライブラリのみ） |
 | `scripts/tests/test_gen_tasks.py` | 生成ルールのテスト（`python -m pytest scripts/tests`） |
-| `.github/workflows/sync-tasks.yml` | Issue / Milestone の変更時、生成スクリプトの更新時、毎日1回、生成して `develop` に push する（手動実行は不要） |
+| `.github/workflows/sync-tasks.yml` | Issue の作成・クローズ・開き直し、Milestone の変更、`develop` への push、毎日1回に、生成して `develop` に push する（手動実行は不要。続けて起きたきっかけは最後の1回にまとめる） |
 | `.github/workflows/guard-generated-docs.yml` | feature ブランチの PR で TASK.md / ARCHIVE.md / DEPENDENCIES.md を手で編集していたら失敗させる |
-| `.github/workflows/test.yml` | PR と、develop / main / release / hotfix への push で `test_command` を実行する。main 向けの PR と release / hotfix ブランチでは、pending テストが残っていないかも確認する |
+| `.github/workflows/test.yml` | PR と、main / release / hotfix への push と、毎日1回（develop）に `test_command` を実行する（ジョブ `test`）。1つのジョブの中で、生成スクリプトのテスト（`scripts/` が変わったときだけ）と、main 向けの PR と release / hotfix ブランチでは pending テストが残っていないかも確認する。上流の PR で変えたのが `docs/` とテストのファイルだけなら、変わったテストだけを流す |
 | `.github/workflows/link-check.yml` と `scripts/check_pr_link.py` | feature ブランチの PR で、ブランチ名のタスクID・本文の `Closes #N`・Issue の `phase:*` ラベル・Open な Milestone・Milestone の「対象の工程」を検査する（ジョブ名 `link`）。目標に属さない保守作業は、Issue にラベル `maintenance` を付けると Milestone を問わない |
 
 **初期設定（1回だけ）**
@@ -164,7 +164,8 @@ tests/
    - Rulesets なら bypass list に GitHub Actions を追加する。
    - 許可できない場合は、push 権限を持つ GitHub App のトークンに差し替える。
 4. Milestone `R1` とラベル `phase:req` / `phase:bd` / `phase:dd` / `phase:imp` / `phase:st` を作る。
-5. 導入の PR をマージすると、TASK.md が自動で初回生成される。以後も手動で実行する必要はない（Issue・Milestone の変更、生成スクリプトの更新、毎日1回の定期実行で自動的に同期される）。
+5. 導入の PR をマージすると、TASK.md が自動で初回生成される。以後も手動で実行する必要はない（Issue の作成・クローズ、Milestone の変更、PR のマージ、毎日1回の定期実行で自動的に同期される）。
+6. CI の runner は `.testfirst-waterfall.json` の `runs_on`（ワークフローごとのラベル）で選ぶ。runner が1台なら、TASK.md の同期だけを別の runner（GitHub のホストなど）にすると、PR の CI を待たせない。`ci_runners`・`ci_minutes` は、期限の見積もりと並列の数の警告に使う。
 
 **手元で確認する場合**
 ```bash
@@ -236,7 +237,7 @@ GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=<owner>/<repo> python scripts/ge
    ```bash
    git switch -c release/v0.1.0 develop
    ```
-2. release ブランチを push すると、CI が全テストと pending の検査を実行する。**release ブランチの最新コミットで `test`・`tooling`・`no-pending` がすべて成功していること**を確かめてから先に進む（main 向けの PR ではイベントが来ないことがあるため、release ブランチの結果を正とする）。
+2. release ブランチを push すると、CI が全テストと pending の検査を実行する。**release ブランチの最新コミットで `test`（生成スクリプトのテストと pending の検査を含む）が成功していること**を確かめてから先に進む（main 向けの PR ではイベントが来ないことがあるため、release ブランチの結果を正とする）。
 3. 人による探索的テストをする。不具合は `[ST]` Issue として起票し、release ブランチ上で TDD で修正する（再現テスト → 修正）。
 4. 顧客（または担当者）が承認したら、PR で `main` に取り込み、タグを付け、`develop` にも PR で戻す。
    main / develop へのローカルでのマージと直接の push はしない（フックでブロックされる）。
@@ -357,13 +358,15 @@ GitHub では自分が作った PR を自分で Approve できないため、体
 **目標の切り方**
 
 - 目標は「機能ごとに、要件から実装まで」（縦）で切るのを勧める。工程で切った目標（「設計を完了させる」など）は、機能の目標と範囲が重なりやすい。
-- `achieve` は既定で、要件の木を1本ずつ実装まで通す（設定 `achieve_order: "tree"`）。`"phase"` にすると工程ごとに横に進む。
+- `achieve` は既定で、要件の木を1本ずつ実装まで通す（設定 `achieve_order: "tree"`）。`"phase"` にすると工程ごとに横に進む。PR を作ったら CI を待たずに、その PR に依存しないほかの Issue を進める（CI を待つ PR は3本まで。develop の必須チェックがあれば自動マージに任せる）。
+- **まとめた PR**：規模「小」の木では、要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（子が親のただ1つの子で、どちらも規模「小」。ゲートは両方の工程の分を確かめる。詳細設計と実装はまとめない）。
+- **保守・基盤の作業**（CI、ツール、設定）は、V 字にせず、ラベル `maintenance` の Issue 1件と PR 1本で行う。まず計測と試し（spike）で数字を取り、その数字で受入基準を書いてから直す。
 - 設定 `confirm_req_assumptions: true` にすると、要件の PR に仮定があった場合、`decision` の Issue で確認されるまで、その木の基本設計に進まない（ほかの木は進める）。
 
 **まとめレビュー（`/testfirst-waterfall:achieve` の自律実行）**
 
 - Milestone を指定して `achieve` を実行することは、その範囲の自律実行を許可すること。AI は PR ごとの人のレビュー（上の詳細設計のゲートを含む）を保留して、自分でマージして進む。
-- 保留しないもの：テスト、工程のゲート、CI（`test`・`tooling`・`link`）、フックのルール、ブランチ保護。
+- 保留しないもの：テスト、工程のゲート、CI（`test`・`link`）、フックのルール、ブランチ保護。
 - 保留した PR にはラベル `review-deferred` が付き、Milestone の中の Issue「まとめレビュー: <Milestone 名>」（ラベル `review-batch`）に1件ずつ記録される。AI が置いた仮定もそこに書かれる。
 - 目標の作業が終わったら、人がその Issue で PR を順に確認してチェックを付け、閉じる。問題は `change-request` の Issue として同じ Milestone に起票する。この Issue が閉じるまで Milestone は完了しない。Milestone のクローズとリリースは、そのあとで人が行う。
 - 受け入れるリスク：レビュー前のコードが develop に入る。main には入らない（release は人が行う）。

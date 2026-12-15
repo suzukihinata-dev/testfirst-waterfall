@@ -143,8 +143,9 @@ def covered_phases(team: dict) -> list[str]:
     return [p for p in PHASES if p in got]
 
 
-def validate(team: dict, file_stem: str | None = None) -> tuple[list[str], list[str]]:
-    """(エラー, 警告)。エラーがあればこの定義では動かさない。"""
+def validate(team: dict, file_stem: str | None = None,
+             ci_runners: int | None = None) -> tuple[list[str], list[str]]:
+    """(エラー, 警告)。エラーがあればこの定義では動かさない。ci_runners は設定の CI の runner の台数。"""
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(team, dict):
@@ -226,7 +227,20 @@ def validate(team: dict, file_stem: str | None = None) -> tuple[list[str], list[
     mp = team.get("max_parallel", 1)
     if isinstance(mp, int) and workers and mp > workers:
         warnings.append(f"max_parallel（{mp}）が作業のメンバーの数（{workers}）より多いので、{workers} 件までしか並びません。")
+    if isinstance(mp, int) and isinstance(ci_runners, int) and ci_runners >= 1 and mp > ci_runners:
+        warnings.append(f"max_parallel（{mp}）が CI の runner の台数（{ci_runners}、設定の ci_runners）より多いので、"
+                        f"並べた PR の CI は順に流れ、待ちが伸びます（{ci_runners} 程度にするか、runner を増やします）。")
     return errors, warnings
+
+
+def ci_runners(root: Path | None = None) -> int | None:
+    """設定（.testfirst-waterfall.json）の ci_runners。なければ None。"""
+    try:
+        cfg = json.loads(((root or git_root()) / ".testfirst-waterfall.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    v = cfg.get("ci_runners")
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def from_preset(name: str, preset: str) -> dict:
@@ -641,7 +655,7 @@ def cmd_validate(targets: list[str], as_json: bool) -> int:
         p = team_path(t, root)
         try:
             team = json.loads(p.read_text(encoding="utf-8"))
-            errors, warnings = validate(team, p.stem)
+            errors, warnings = validate(team, p.stem, ci_runners(root))
         except (OSError, json.JSONDecodeError) as e:
             errors, warnings = [f"読めません: {e}"], []
         bad |= bool(errors)
@@ -751,7 +765,7 @@ def _run(a) -> int:  # noqa: C901 （サブコマンドの振り分け）
         return cmd_validate(a.targets, a.json)
     if a.cmd == "show":
         team = load_team(a.name)
-        errors, warnings = validate(team, team_path(a.name).stem)
+        errors, warnings = validate(team, team_path(a.name).stem, ci_runners())
         text = show(team) if not errors else ""
         text += "".join(f"\n- ✗ {e}" for e in errors) + "".join(f"\n- ⚠ {w}" for w in warnings)
         _print({**team, "members": members(team), "errors": errors, "warnings": warnings}, text, a.json)

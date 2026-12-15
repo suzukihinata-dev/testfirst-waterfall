@@ -33,5 +33,10 @@
   "stale_days": 3,
   "forecast_days": 14,
   "achieve_order": "tree",
-  "confirm_req_assumptions": false
+  "confirm_req_assumptions": false,
+  "runs_on": {
+    "default": "ubuntu-latest"
+  },
+  "ci_runners": null,
+  "ci_minutes": null
 }

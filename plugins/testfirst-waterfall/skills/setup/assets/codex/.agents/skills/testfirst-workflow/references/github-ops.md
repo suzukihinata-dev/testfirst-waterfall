@@ -8,8 +8,9 @@
 # テンプレートの本文（frontmatter を除いた部分）を作る
 awk 'n>=2; /^---$/ && n<2 {n++}' .github/ISSUE_TEMPLATE/imp.md > /tmp/body.md
 
-# 起票（出力の URL の末尾が Issue 番号）
-url=$(gh issue create --title "auth: パスワード照合" --label phase:imp --milestone R1 --body-file /tmp/body.md)
+# 起票（出力の URL の末尾が Issue 番号）。ラベル・Milestone・担当・本文は、この1回でまとめて付ける
+url=$(gh issue create --title "auth: パスワード照合" --label phase:imp --label planned --milestone R1 \
+  --assignee @me --body-file /tmp/body.md)
 num=${url##*/}
 
 # 内容を見る
@@ -27,6 +28,7 @@ gh issue close "$num" --reason "not planned" --comment "理由: ..."
 ```
 
 - タイトルに `[IMP]` などの接頭辞は付けない（ラベルで表す）。
+- 起票のあとで、ラベル・Milestone・担当・本文を1つずつ足さない。編集のたびに Issue のイベントが起き、Issue のイベントで Actions を起動するリポジトリでは、そのたびに runner を使う。決まっているものは起票の1回で付ける（担当は、すぐ着手するときだけ）。
 - タスクIDは `.testfirst-waterfall.json` の `task_id_style` で決まる。
   - `number`（推奨）：`T-<Issue番号4桁>`。Milestone を付け替えても変わらない。
   - `milestone`（旧方式）：`<Milestone名>-<Issue番号4桁>`（`R<n>` 形式の Milestone のみ。それ以外は `BL-`）。付け替えると TASK.md 上のIDが変わるので、着手後と完了後は Milestone を変えない。
@@ -116,20 +118,29 @@ gh pr create --base develop --title "feat(T-0018): パスワード照合" --body
 
 gh pr checks --watch            # CI を待つ
 gh pr merge <番号> --merge      # squash しない
+
+# 自動マージ（CI が通ったら GitHub がマージする）。develop の必須チェックに test と link があるときだけ使う
+gh repo view --json autoMergeAllowed --jq .autoMergeAllowed
+gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts
+gh pr merge <番号> --auto --merge
+gh pr view <番号> --json state,mergedAt,autoMergeRequest   # あとで、マージされたかを確かめる
 ```
+
+- 必須チェックがないリポジトリで `--auto` を使うと、CI を待たずにマージされることがある。必須チェックを確かめてから使う。
 
 - `Closes #番号` による自動クローズは、PR の base がデフォルトブランチのときだけ動く。デフォルトブランチが develop でない場合は、マージ後に `gh issue close` する。
 
 ## TASK.md と依存関係の図の同期（自動）
 
-- TASK.md / ARCHIVE.md / DEPENDENCIES.md（依存関係の Mermaid 図）は、Issue・Milestone の変更と、生成スクリプトの更新のたびに自動で再生成される。`gh workflow run` を実行したり、ユーザーに実行を頼んだりしない。
+- TASK.md / ARCHIVE.md / DEPENDENCIES.md（依存関係の Mermaid 図）は、Issue の作成・クローズ・開き直し、Milestone の変更、develop への push（PR のマージ）、毎日1回の定期実行で自動で再生成される。`gh workflow run` を実行したり、ユーザーに実行を頼んだりしない。
+- ラベル・担当・本文の編集、Sub-Issue と「blocked by」の付け外しだけでは再生成されない（runner を取り合わないため）。次の PR のマージか、毎日の定期実行で反映される。一覧の正は Issue なので、判断には Issue を読む（`milestone_scan.py`）。
 - 最新の内容を見るときは、ブランチを切り替えずにリモートから読む。
   ```bash
   git fetch -q origin develop && git show origin/develop:docs/TASK.md
   git fetch -q origin develop && git show origin/develop:docs/DEPENDENCIES.md
   ```
-- Sub-Issue と「blocked by」の付け外しだけでは再生成されない（Actions にそのきっかけがない）。次に Issue が変わったときか、毎日の定期実行で反映される。それまで図が古くても、手動で実行しない。
-- Issue を変更してから2分たっても反映されない場合だけ、失敗していないか確認し、結果をユーザーに報告する。
+- それまで図が古くても、手動で実行しない。
+- Issue を作成・クローズしてから、または PR をマージしてから数分たっても反映されない場合だけ、失敗していないか確認し、結果をユーザーに報告する（runner が少ないと、PR の CI のあとに回るので遅れることがある。`cancelled` は、続けて起きたきっかけを最後の1回にまとめたもので、失敗ではない）。
   ```bash
   gh run list --workflow sync-tasks.yml --limit 5
   gh run view <run-id> --log-failed

@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # リポジトリへの導入・更新
@@ -26,12 +26,13 @@ metadata:
   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" fetch  [--ref <版>]            # 版を決めて取り込み、プラグイン側の注意を出す（書き換えない）
   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" status [--ref <版>] [--codex]  # ファイルごとの状態（書き換えない）
   python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" apply  --ref <版> [--codex] [--skip <パス>]...   # 安全なものだけ書き、版を記録する
+  python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" runs-on                         # 設定の runs_on をワークフローの runs-on に書く
   ```
 - 入れた版は `.testfirst-waterfall.json` の `upstream`（`repo`・`ref`・`commit`・`version`）に記録する。次の更新では、この版（基準）と比べて、ファイルを次のように分ける。
   | 状態 | 意味 | `apply` |
   |---|---|---|
   | 追加 | リポジトリにない | 書く |
-  | 更新（手を加えていない古い版） | 基準の版のまま | 置き換える（`test.yml` は言語の準備とテストのコマンドを残す。`CLAUDE.md`・`AGENTS.md` は `testfirst-waterfall:begin`〜`end` の節だけ） |
+  | 更新（手を加えていない古い版） | 基準の版のまま | 置き換える（`test.yml` は言語の準備とテストのコマンドを残す。ワークフローの `runs-on` は設定の `runs_on`、なければ今の値を残す（比べるときも無視する）。`CLAUDE.md`・`AGENTS.md` は `testfirst-waterfall:begin`〜`end` の節だけ） |
   | 要確認（リポジトリで書き換えている） | 基準とも正本とも違う | 触らない。差分を見せて決めてもらう |
   | 要確認（基準の記録がなく、正本と違う） | `upstream` の記録がない（このやり方の前に導入した） | 触らない。差分を見せて決めてもらう |
   | 要確認（設定に足りないキー） | `.testfirst-waterfall.json` に正本のキーがない | 触らない。§6 の一覧に沿って値を決める |
@@ -51,12 +52,12 @@ metadata:
    - 「版を上げずにタグを打った」と出たら、その版でよいかを確かめる。
    - 以降は、ここで決まった版（`ref`）を `--ref` に渡す（途中で新しいタグが出ても版がずれないように）。
 5. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
-6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）を決める（§2、§2b、§2c）。
+6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）、CI の runner（`runs_on`・`ci_runners`・`ci_minutes`）を決める（§2、§2b、§2c、§2d）。
 7. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
    - GitHub に作るもの：ラベル15種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
    - 取り込む正本の版（リポジトリ、タグ、コミット）
    - リポジトリに追加するファイル（`upstream.py status --ref <版>` の結果。§4 の表）
-   - `test_command`、`review`、`agents` の値
+   - `test_command`、`review`、`agents`、`runs_on`・`ci_runners`・`ci_minutes` の値
    - デフォルトブランチを `develop` に変えるかどうか（`Closes #番号` の自動クローズと、Issue 用のワークフローの動作に必要）
 
 ## 2. テストの実行コマンドを決める
@@ -88,6 +89,18 @@ metadata:
 2. `.testfirst-waterfall.json` の `agents` を `["claude-code"]` または `["claude-code", "codex"]` にする。
 3. `codex` を含める場合は、§4 の「Codex 用」の行もコピーする。
 
+## 2d. CI の runner を決める（`runs_on`・`ci_runners`・`ci_minutes`）
+CI の待ちは、runner の台数で大きく変わる。GitHub のホストの runner はほぼ並列に動くが、self-hosted の runner が1台なら、PR の CI も TASK.md の同期も1列に並ぶ。
+1. どこで CI を動かすかを聞く：GitHub のホストの runner（既定 `ubuntu-latest`）か、self-hosted の runner（ラベル。例 `["self-hosted", "mac-mini"]`）か。既にワークフローがあれば、その `runs-on` を既定の案にする。
+2. `runs_on` を決める：ワークフローのファイル名（拡張子なし）→ ラベル。`default` は全体の既定。例：PR の CI は self-hosted、TASK.md の同期だけ GitHub のホストにして、PR の CI と runner を取り合わないようにする。
+   ```json
+   "runs_on": {"default": ["self-hosted", "mac-mini"], "sync-tasks": "ubuntu-latest"}
+   ```
+   private リポジトリで GitHub のホストの runner を使うと、無料の分を超えた時間は課金される。どちらにするかはユーザーが決める。
+3. `ci_runners`（PR の CI を同時に動かせる runner の台数）を決める。GitHub のホストの runner だけなら `null`（数えない）。
+4. `ci_minutes`（PR の CI 1回の目安の分数）を決める。既に CI があれば、最近の実行から測る（`gh run list --workflow test.yml --limit 20 --json createdAt,updatedAt,conclusion`）。分からなければ `null`。
+5. `ci_runners` と `ci_minutes` は、`plan` の期限のチェックと `achieve` の CI の見込み（`milestone_scan.py next`）、チームの `max_parallel` の警告（`team.py validate`）に使う。
+
 ## 3. GitHub 側の準備（承認後）
 1. ラベルを作る（`skills/workflow/references/github-ops.md` の「ラベル」）。
 2. 目標が決まっていれば Milestone を作る（既にあれば使う。導入後に目標を足すときは `/testfirst-waterfall:new-milestone`）。説明には `skills/plan/assets/milestone-template.md` を入れ、目的・対象の工程・スコープ・完了条件をユーザーに聞いて埋める（分からなければ空欄のままでよい。`plan` の実行時に聞く）。期限があれば `due_on` に入れる。
@@ -116,7 +129,7 @@ metadata:
 | コピー元（assets/） | コピー先 |
 |---|---|
 | `DEVELOPMENT_RULES.md` | `DEVELOPMENT_RULES.md` |
-| `testfirst-waterfall.json` | `.testfirst-waterfall.json`（置いたあと、`test_command`・`review`・`agents` を §2〜§2c で決めた値にする。`upstream` は消さない） |
+| `testfirst-waterfall.json` | `.testfirst-waterfall.json`（置いたあと、`test_command`・`review`・`agents`・`runs_on`・`ci_runners`・`ci_minutes` を §2〜§2d で決めた値にする。`upstream` は消さない） |
 | `scripts/gen_tasks.py` | `scripts/gen_tasks.py` |
 | `scripts/tests/test_gen_tasks.py` | `scripts/tests/test_gen_tasks.py` |
 | `scripts/check_pr_link.py` | `scripts/check_pr_link.py` |
@@ -124,7 +137,7 @@ metadata:
 | `.github/workflows/link-check.yml` | `.github/workflows/link-check.yml` |
 | `.github/workflows/sync-tasks.yml` | `.github/workflows/sync-tasks.yml` |
 | `.github/workflows/guard-generated-docs.yml` | `.github/workflows/guard-generated-docs.yml` |
-| `.github/workflows/test.yml` | `.github/workflows/test.yml`（置いたあと、`setup: begin`〜`end` と `Run tests` を §2 の結果で書き換える） |
+| `.github/workflows/test.yml` | `.github/workflows/test.yml`（置いたあと、`setup: begin`〜`end`・`Run tests`・`Run changed tests` を §2 の結果で書き換える。`references/ci-setup.md`） |
 | `.github/ISSUE_TEMPLATE/*.md` | `.github/ISSUE_TEMPLATE/` |
 | `claude-md-section.md` | `CLAUDE.md` の末尾に追記（`testfirst-waterfall:begin` の印が既にあれば置き換え） |
 | `gitignore-section.txt` | `.gitignore` の末尾に追記（既にある行は足さない。ファイルがなければ作る） |
@@ -132,8 +145,9 @@ metadata:
 | **Codex 用** `codex/.agents/skills/` | `.agents/skills/`（`testfirst-*` のスキル） |
 | **Codex 用** `codex/agents-md-section.md` | `AGENTS.md` の末尾に追記（`testfirst-waterfall:begin` の印が既にあれば置き換え） |
 
-4. `docs/requirements/`、`docs/design/basic/`、`docs/design/detail/`、`tests/acceptance/`、`tests/integration/`、`tests/unit/` を、`.gitkeep` を置いて作る。既存のテスト配置があれば、その構成を優先し、`DEVELOPMENT_RULES.md` のディレクトリ節を合わせて直す。
-5. キャッシュを作らない設定で、TASK.md 生成スクリプトのテストと `test_command` を実行し、通ることを確認する。
+4. 設定の `runs_on` を決めたら、ワークフローの `runs-on` に書く：`python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" runs-on`
+5. `docs/requirements/`、`docs/design/basic/`、`docs/design/detail/`、`tests/acceptance/`、`tests/integration/`、`tests/unit/` を、`.gitkeep` を置いて作る。既存のテスト配置があれば、その構成を優先し、`DEVELOPMENT_RULES.md` のディレクトリ節を合わせて直す。
+6. キャッシュを作らない設定で、TASK.md 生成スクリプトのテストと `test_command` を実行し、通ることを確認する。
    ```bash
    PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -p no:cacheprovider scripts/tests
    ```
@@ -161,8 +175,9 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
 - PR のリンクと CI の結果。マージは人が行う（merge commit で）。
 - マージ後に GitHub の画面で行う設定：
   - Settings → Actions → General → Workflow permissions を「Read and write permissions」にする（TASK.md の同期が push できない場合）
-  - main / develop のブランチ保護：PR を必須にする、force push を禁止する、必須のステータスチェックに `test`・`tooling`・`link` を入れる（main 向けの PR で CI が走らなかった場合もマージできなくなり、気づける。`link` は PR と Issue と目標の紐付けの検査）。レビューの Approve は必須にしない（`achieve` の自律実行では AI がマージし、レビューは目標の完了後にまとめて行うため）。無料プランの private リポジトリではブランチ保護を使えないので、必須チェックの代わりに `achieve` がマージ前に CI と分け直しを確かめる
-  - マージ後に head ブランチを自動で削除する設定（使い終わった feature ブランチが残らない）。ユーザーの承認を得て `gh api -X PATCH "repos/{owner}/{repo}" -F delete_branch_on_merge=true` で有効にする
+  - main / develop のブランチ保護：PR を必須にする、force push を禁止する、必須のステータスチェックに `test`・`link` を入れる（main 向けの PR で CI が走らなかった場合もマージできなくなり、気づける。`link` は PR と Issue と目標の紐付けの検査。生成スクリプトのテストと pending の検査は `test` の中で行う）。レビューの Approve は必須にしない（`achieve` の自律実行では AI がマージし、レビューは目標の完了後にまとめて行うため）。無料プランの private リポジトリではブランチ保護を使えないので、必須チェックの代わりに `achieve` がマージ前に CI と分け直しを確かめる
+  - 自動マージを許す設定（Settings → General → Pull Requests → Allow auto-merge）。必須チェック（`test`・`link`）と合わせると、`achieve` は CI を待たずに次の Issue へ進み、通った PR を GitHub がマージする。ユーザーの承認を得て `gh api -X PATCH "repos/{owner}/{repo}" -F allow_auto_merge=true` で有効にする（必須チェックを設定できないリポジトリでは有効にしても使わない）
+- マージ後に head ブランチを自動で削除する設定（使い終わった feature ブランチが残らない）。ユーザーの承認を得て `gh api -X PATCH "repos/{owner}/{repo}" -F delete_branch_on_merge=true` で有効にする
 - Codex 用を入れた場合：Codex でこのリポジトリを開き、プロジェクトを信頼済みにしてから `/hooks` でフックを確認し、信頼済みにする（信頼するまでフックは動かない。フックを変えると再確認が必要）。スキルは `$testfirst-start` のように呼ぶ。
 - TASK.md と依存関係の図（`docs/DEPENDENCIES.md`）はマージ後に自動で初回生成される（手動実行は不要）。数分後に `git fetch -q origin develop && git show origin/develop:docs/TASK.md` で確認できる。
 - デフォルトブランチを `develop` にしなかった場合は、ワークフローを `main` にも入れる必要がある。
@@ -183,6 +198,9 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
    - `generated_files` に `docs/DEPENDENCIES.md` がなければ追加する（依存関係の図。フックが編集を止める対象）。
    - `stale_days`・`forecast_days` がなければ追加する（TASK.md の「止まっている作業」と「完了見込み」）。
    - `achieve_order`（既定 `"tree"`）と `confirm_req_assumptions`（既定 `false`）がなければ追加する。
+   - `runs_on`・`ci_runners`・`ci_minutes` がなければ §2d で決めて追加する。`runs_on` の既定の案は、今のワークフローの `runs-on`（runner を変えていれば、その値）。決めたら `upstream.py runs-on` で書く。
+   - **ブランチ保護の必須チェック**：0.12.0 から、Test ワークフローのジョブは `test` だけになった（`tooling` と `no-pending` は `test` の中の step）。必須チェックに `tooling` や `no-pending` が残っていると、報告されないチェックを待って PR がマージできなくなる。更新の PR をマージする前に、必須チェックを `test`・`link` にするよう案内する（`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts` で確かめる。変えるのはユーザーの承認を得てから）。
+   - 自動マージの設定（`gh repo view --json autoMergeAllowed`）が無効で、必須チェックがあるなら、有効にする案を出す。
    - `agents` がなければ §2c で決めて追加する。`codex` を含むなら、`status` / `apply` に `--codex` を付ける（Codex 用のファイルも比べる）。
    - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred`・`ops`・`decision`・`team-review`・`team-approved` がなければ作る。
    - `link-check.yml` を新しく入れる場合は、ブランチ保護の必須チェックに `link` を加えるよう案内する。
@@ -194,5 +212,5 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/upstream.py" apply --ref <版> [--codex] [--skip <パス>]...
    ```
-   続けて、要確認のうち「正本に置き換える／手で合わせる」と決まったものを直し、「削除」と決まったものを `git rm` する。設定のキーを足す（`upstream` は `apply` が書いたものを消さない）。ラベル・Milestone・develop の作成は、無いものだけ行う。
-6. §4 の5（テスト）と §5（コミットと PR）と同じ流れで PR にする。コミットとタイトルは `chore(<タスクID>): testfirst-waterfall を <版> に更新`、PR の本文に正本の版と基準の版、置き換えなかったファイルとその理由を書く。
+   続けて、要確認のうち「正本に置き換える／手で合わせる」と決まったものを直し、「削除」と決まったものを `git rm` する。設定のキーを足す（`upstream` は `apply` が書いたものを消さない）。`runs_on` を足したり変えたりしたら、`upstream.py runs-on` でワークフローに書く。ラベル・Milestone・develop の作成は、無いものだけ行う。
+6. §4 の6（テスト）と §5（コミットと PR）と同じ流れで PR にする。コミットとタイトルは `chore(<タスクID>): testfirst-waterfall を <版> に更新`、PR の本文に正本の版と基準の版、置き換えなかったファイルとその理由を書く。

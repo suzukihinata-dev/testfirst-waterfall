@@ -1,36 +1,35 @@
 # GitHub Issue から docs/TASK.md / docs/ARCHIVE.md / docs/DEPENDENCIES.md（依存関係の Mermaid 図）を生成し、develop に push する。
-# 人が手動で実行する必要はない。Issue / Milestone の変更、生成スクリプトの更新、毎日1回の定期実行で自動的に動く。
-# Sub-Issue や「blocked by」の付け外しには Actions のトリガーがないため、次の Issue の変更か毎日の定期実行で反映される。
+# 人が手動で実行する必要はない。次のきっかけで自動的に動く。
+#   - Issue の作成・クローズ・開き直し・削除・移動、Milestone の変更
+#   - develop への push（PR のマージ。ラベル・担当・本文・Sub-Issue・「blocked by」の細かい変更は、ここで拾う）
+#   - 毎日1回の定期実行（取りこぼしの保険。完了見込みと「止まっている作業」もこれで日々更新される）
+# Issue のラベル・担当・本文の編集ごとには動かさない（起票のたびに数回ずつ起動し、PR の CI と runner を取り合うため）。
+# 一覧の正は Issue なので、TASK.md の反映が次のきっかけまで遅れても、判断には影響しない。
 # 注意: issues / milestone / schedule イベントは「デフォルトブランチ」にあるワークフローだけが動く。
 #       このファイルはデフォルトブランチ（main か develop）に必ず置くこと。
 name: Sync TASK.md
 
 on:
   issues:
-    types: [opened, edited, closed, reopened, deleted, transferred,
-            assigned, unassigned, labeled, unlabeled, milestoned, demilestoned]
+    types: [opened, closed, reopened, deleted, transferred]
   milestone:
     types: [created, edited, opened, closed, deleted]
   push:
-    # 導入・更新の PR がマージされたとき（このファイルや生成スクリプトが変わったとき）に初回生成・再生成する。
     # bot 自身の push は docs/ だけを変え、GITHUB_TOKEN による push は他のワークフローを起動しないので、繰り返し実行にはならない。
     branches: [develop]
-    paths:
-      - scripts/gen_tasks.py
-      - .github/workflows/sync-tasks.yml
-      - .testfirst-waterfall.json
   workflow_dispatch:   # 失敗時の再実行用（通常は使わない）
   schedule:
-    - cron: "17 18 * * *"   # 毎日 03:17 JST（取りこぼしの保険。完了見込みと「止まっている作業」もこれで日々更新される）
+    - cron: "17 18 * * *"   # 毎日 03:17 JST
 
 permissions:
   contents: write
   issues: read          # REST と GraphQL（親子・blocked by）の読み取り
   pull-requests: read   # 止まっている作業の判定（Open な PR の最終更新）
 
+# 続けて起きたきっかけは、最後の1回にまとめる（実行中のものも止める。生成し直すだけなので、途中で止めても壊れない）。
 concurrency:
   group: sync-task-md
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   TARGET_BRANCH: develop
@@ -47,11 +46,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 起票の直後は、Sub-Issue と「blocked by」の接続がまだ終わっていないことがある（AI は起票→接続の順に行う）。
-      # 少し待ってから読むことで、図に接続を反映させる。連続した起票では、待っている実行は最後の1つにまとめられる。
-      - name: Wait for sub-issue / dependency links
-        if: github.event_name == 'issues' && github.event.action == 'opened'
-        run: sleep 30
+      # 起票の直後に読むので、Sub-Issue と「blocked by」の接続は、次のきっかけ（develop への push か定期実行）で図に出る。
+      # runner を掴んだまま待たない（runner が少ないと、待つあいだ PR の CI が止まるため）。
 
       - name: Generate TASK.md / ARCHIVE.md / DEPENDENCIES.md
         env:

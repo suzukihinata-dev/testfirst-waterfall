@@ -135,3 +135,45 @@ def test_maintenance_issue_skips_the_split_check():
     assert check("feature/T-0012-a", "Closes #12", tool, children=[]) == ([], [])
     errors, _ = check("feature/T-0012-a", "Closes #12", iss(), children=[])
     assert "子の DD Issue がありません" in errors[0]
+
+
+# ---------- 規模「小」の木は、2つの工程を1つの PR にまとめてよい（v0.12.0） ----------
+
+def small(n, phase, parent_ms=DESIGN, body="> 規模: 小\n", state="open"):
+    return {**iss(n=n, phase=phase, ms=parent_ms, state=state), "body": body}
+
+
+def test_small_req_and_bd_can_share_one_pr():
+    req, bd = small(12, "req"), small(13, "bd")
+    dd = {**small(14, "dd"), "body": "> 規模: 小\n詳細設計の中身"}
+    errors, warnings = check("feature/T-0012-a", "Closes #12\nCloses #13", req, children=[bd],
+                             others={13: {"issue": bd, "children": [dd]}})
+    assert (errors, warnings) == ([], [])
+
+
+def test_combined_pr_needs_a_single_small_child_and_checks_the_child_split():
+    req, bd = small(12, "req"), small(13, "bd")
+    two = [bd, small(15, "bd")]
+    errors, _ = check("feature/T-0012-a", "Closes #12\nCloses #13", req, children=two,
+                      others={13: {"issue": bd, "children": [small(14, "dd")]}})
+    assert any("2 件" in e for e in errors)
+    mid = {**bd, "body": "> 規模: 中\n"}
+    errors, _ = check("feature/T-0012-a", "Closes #12\nCloses #13", req, children=[mid],
+                      others={13: {"issue": mid, "children": [small(14, "dd")]}})
+    assert any("規模「小」" in e and "#13" in e for e in errors)
+    errors, _ = check("feature/T-0012-a", "Closes #12\nCloses #13", req, children=[bd],
+                      others={13: {"issue": bd, "children": []}})
+    assert any("#13（BD）に子の DD" in e for e in errors)
+    placeholder = {**small(14, "dd"), "body": "（上流完了後に確定）"}
+    errors, _ = check("feature/T-0012-a", "Closes #12\nCloses #13", req, children=[bd],
+                      others={13: {"issue": bd, "children": [placeholder]}})
+    assert any("#14 が仮のまま" in e for e in errors)
+
+
+def test_dd_and_imp_cannot_share_one_pr_and_unrelated_issues_only_warn():
+    dd, imp = small(12, "dd"), small(13, "imp")
+    errors, _ = check("feature/T-0012-a", "Closes #12\nCloses #13", dd, children=[imp],
+                      others={13: {"issue": imp, "children": None}})
+    assert any("まとめられません" in e for e in errors)
+    errors, warnings = check("feature/T-0012-a", "Closes #12\nCloses #99", iss(), children=None)
+    assert errors == [] and "#99" in warnings[0]

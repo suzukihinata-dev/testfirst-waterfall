@@ -11,7 +11,7 @@ description: >
   member agents, reviewer approval and leader approval; with --as <member> it runs as one member.
 argument-hint: "<Milestone 番号・名前・URL> [--assign <チーム>] [--as <メンバー>] [--review-each] [--max <件数>]"
 metadata:
-  version: "0.11.0"
+  version: "0.11.1"
 ---
 
 # Milestone（目標）を完了させる（自律実行）

@@ -213,9 +213,19 @@ def collect(issues: list[dict], overlaps: list[dict] | None = None, milestone: s
             continue
         candidates.append({"issue": o["number"], "title": o.get("title"), "kind": "overlap",
                            "current": o.get("current"), "other": o.get("other", []),
-                           "milestone": o.get("milestone"), "reason": o.get("reason")})
+                           "milestone": o.get("milestone"), "reason": o.get("reason"),
+                           "choices": overlap_choices(o)})
     return {"milestone": milestone, "pending": pending, "replied": replied, "waiting": waiting,
             "candidates": candidates}
+
+
+def overlap_choices(o: dict) -> list[str]:
+    """どの目標で扱うかの選択肢：今の目標（なければ「Milestone なし」）、調べた目標、ほかの候補。重ねない。"""
+    out = []
+    for t in [o.get("current") or "Milestone なし", o.get("milestone"), *(o.get("other") or [])]:
+        if t and t not in out:
+            out.append(t)
+    return out
 
 
 # ---------- 書き込む本文 ----------
@@ -289,7 +299,7 @@ def format_collect(r: dict) -> str:
             elif x["kind"] == "assumption":
                 what = "；".join(f"PR #{a['pr']}: {_short(a['assumption'], 40)}" for a in x["assumptions"])
             else:
-                what = f"「{x.get('current') or 'Milestone なし'}」か「{'」「'.join(x.get('other') or [])}」か"
+                what = "か".join(f"「{t}」" for t in x["choices"]) + "か"
             out.append(f"| #{x['issue']} {_short(x.get('title') or '', 30)} | {KIND_JA[x['kind']]} | {what} |")
     else:
         out.append("なし")

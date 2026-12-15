@@ -17,7 +17,7 @@ description: >
 ## 手順
 
 1. 引数からフェーズ（REQ / BD / DD / IMP / ST）または種類（人の作業 `ops`・人の判断 `decision`）、タイトル、親 Issue、Milestone を読み取る。足りないものは次の順で補う。
-   - 人が行う作業（実データの投入、人による調査・確認、外部への依頼）は `ops`、人が決めないと進めない問いは `decision` にする（工程ラベルは付けない。テンプレートは `ops.md`・`decision.md`）。`decision` は、止まる Issue の blocked by に登録する。
+   - 人が行う作業（実データの投入、人による調査・確認、外部への依頼）は `ops`、人が決めないと進めない問いは `decision` にする（工程ラベルは付けない。テンプレートは `ops.md`・`decision.md`）。`decision` は、止まる Issue の blocked by に登録する。起票したら、`$testfirst-makedecision #<番号>` の手順4で、問い・選択肢・推奨をその Issue のコメントに書いてよい（答えると反映される）。
    - フェーズが不明なら、V字の順序で親の1つ下（REQ → BD → DD → IMP）にする。
    - Milestone（目標）は、Issue の工程を「対象の工程」に含む Open な目標から、`$testfirst-triage` と同じ規則で決める。
      1. 親の目標が、この工程を対象にしているなら、それ（例：BD の下の DD は、同じ「設計を完了させる」へ）。

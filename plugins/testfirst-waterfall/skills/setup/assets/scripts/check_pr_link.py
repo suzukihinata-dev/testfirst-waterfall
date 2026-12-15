@@ -12,7 +12,10 @@ feature ブランチからの PR について、次を確かめる。1つでも�
      （本文に「完了後に確定」）でない（分け直し。plan の骨組みのまま閉じないため）
 警告（失敗にしない）:
   - 「対象の工程」が未記入、またはタイトルからの推定でしか分からない
-  - PR が別の Issue も閉じようとしている
+  - PR が別の Issue も閉じようとしている（下の「まとめた PR」を除く）
+まとめた PR（規模「小」の木）:
+  - 要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい。ブランチは上の工程の Issue、本文で両方を閉じる。
+    下の工程の Issue は、上の Issue のただ1つの子で、どちらも本文が「規模: 小」であること。下の Issue にも 7 を確かめる
 例外:
   - ラベル ops（人の作業）・decision（人の判断）の Issue は、工程ラベル（4）を問わない
   - ラベル maintenance の Issue（ツールの導入・更新など、目標に属さない保守作業）は 5・6・7 を問わない
@@ -35,6 +38,7 @@ MAINTENANCE = "maintenance"
 NO_PHASE_LABELS = {"ops", "decision"}
 NEXT_PHASE = {"REQ": "BD", "BD": "DD", "DD": "IMP"}
 PLACEHOLDER_RE = re.compile(r"完了後に(?:内容を)?確定")
+SIZE_RE = re.compile(r"規模[ \t]*[:：][ \t]*([小中大])")
 DEFAULT_ID_PATTERN = r"(?:T|R\d+|BL)-\d{4}"
 CLOSES_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)")
 
@@ -115,11 +119,56 @@ def issue_number_from_branch(ref: str, pattern: str = DEFAULT_ID_PATTERN) -> tup
     return (m.group(1), int(digits.group(1))) if digits else None
 
 
+def size_of(issue: dict) -> str:
+    m = SIZE_RE.search(issue.get("body") or "")
+    return m.group(1) if m else "中"
+
+
+def split_errors(number: int, phase: str | None, children: list[dict]) -> list[str]:
+    """分け直しの検査（要件定義・基本設計・詳細設計）：次の工程の子があり、仮のままのものがない。"""
+    want = NEXT_PHASE.get(phase or "")
+    if not want:
+        return []
+    errors = []
+    kids = [c for c in children if c.get("state_reason") != "not_planned" and phase_of(c) == want]
+    if not kids:
+        errors.append(f"Issue #{number}（{phase}）に子の {want} Issue がありません。"
+                      f"成果物の単位ごとに起票し、Sub-Issue にしてください（分け直し）。")
+    for c in sorted(kids, key=lambda x: x["number"]):
+        if c["state"] == "open" and PLACEHOLDER_RE.search(c.get("body") or ""):
+            errors.append(f"子の #{c['number']} が仮のままです（本文に「完了後に確定」が残っている）。"
+                          f"この {phase} の成果物から中身を書き、単位ごとに分けてください"
+                          "（1つ目の単位に書き直し、残りは新しく起票）。")
+    return errors
+
+
+def combined_errors(issue: dict, children: list[dict] | None, other: dict, other_children: list[dict] | None) -> list[str]:
+    """まとめた PR（上の工程の Issue と、そのただ1つの子）の検査。"""
+    number, phase = issue["number"], phase_of(issue)
+    want = NEXT_PHASE.get(phase or "")
+    kids = [c for c in children or [] if c.get("state_reason") != "not_planned" and phase_of(c) == want]
+    errors = []
+    if len(kids) != 1:
+        errors.append(f"#{number} の子の {want} が {len(kids)} 件あります。まとめられるのは、子がただ1つの木だけです"
+                      "（ほかの子は、それぞれの PR で進めます）。")
+    small = [x["number"] for x in (issue, other) if size_of(x) != "小"]
+    if small:
+        errors.append("まとめられるのは規模「小」の木だけです（本文に `規模: 小` がない: "
+                      + ", ".join(f"#{n}" for n in small) + "）。別々の PR にしてください。")
+    if other.get("state") != "open":
+        errors.append(f"Issue #{other['number']} は閉じています。")
+    if other_children is not None:
+        errors += split_errors(other["number"], phase_of(other), other_children)
+    return errors
+
+
 def check(head_ref: str, body: str, issue: dict | None, pattern: str = DEFAULT_ID_PATTERN,
-          children: list[dict] | None = None) -> tuple[list[str], list[str]]:
+          children: list[dict] | None = None, others: dict[int, dict] | None = None) -> tuple[list[str], list[str]]:
     """(エラー, 警告) を返す。issue は API の Issue（milestone を含む）。見つからなければ None。
 
     children は Issue の Sub-Issue の一覧（要件定義・基本設計・詳細設計のときだけ検査する。None なら省く）。
+    others は、本文が閉じるほかの Issue のうち、この Issue の次の工程の子のもの
+    （番号 → {"issue": Issue, "children": その Sub-Issue の一覧か None}）。まとめた PR として検査する。
     """
     errors: list[str] = []
     warnings: list[str] = []
@@ -131,10 +180,15 @@ def check(head_ref: str, body: str, issue: dict | None, pattern: str = DEFAULT_I
     closes = {int(n) for n in CLOSES_RE.findall(body or "")}
     if number not in closes:
         errors.append(f"PR の本文に `Closes #{number}` がありません（ブランチのタスクID {tid} の Issue）。")
-    extra = sorted(closes - {number})
+    others = others or {}
+    paired = sorted(n for n in closes - {number} if n in others)
+    extra = sorted(closes - {number} - set(paired))
     if extra:
         warnings.append("PR が別の Issue も閉じようとしています: " + ", ".join(f"#{n}" for n in extra)
-                        + "。1つの PR では1つの Issue を扱います。")
+                        + "。1つの PR では1つの Issue を扱います（規模「小」の木で、子の工程をまとめるときを除く）。")
+    if len(paired) > 1:
+        errors.append("まとめられるのは2つの工程（上の Issue と、そのただ1つの子）までです: "
+                      + ", ".join(f"#{n}" for n in paired) + "。")
 
     if issue is None:
         errors.append(f"Issue #{number} が見つかりません。")
@@ -149,17 +203,14 @@ def check(head_ref: str, body: str, issue: dict | None, pattern: str = DEFAULT_I
     if phase is None and not (NO_PHASE_LABELS & _labels(issue)):
         errors.append(f"Issue #{number} にラベル `phase:*`（req / bd / dd / imp / st）がありません。"
                       "人の作業なら `ops`、人の判断なら `decision` を付けます。")
-    want = NEXT_PHASE.get(phase or "")
-    if want and children is not None and MAINTENANCE not in _labels(issue):   # 保守作業は設計の木の外
-        kids = [c for c in children if c.get("state_reason") != "not_planned" and phase_of(c) == want]
-        if not kids:
-            errors.append(f"Issue #{number}（{phase}）に子の {want} Issue がありません。"
-                          f"成果物の単位ごとに起票し、Sub-Issue にしてください（分け直し）。")
-        for c in sorted(kids, key=lambda x: x["number"]):
-            if c["state"] == "open" and PLACEHOLDER_RE.search(c.get("body") or ""):
-                errors.append(f"子の #{c['number']} が仮のままです（本文に「完了後に確定」が残っている）。"
-                              f"この {phase} の成果物から中身を書き、単位ごとに分けてください"
-                              "（1つ目の単位に書き直し、残りは新しく起票）。")
+    if children is not None and MAINTENANCE not in _labels(issue):   # 保守作業は設計の木の外
+        errors += split_errors(number, phase, children)
+    for n in paired[:1]:
+        if phase not in ("REQ", "BD"):
+            errors.append(f"#{number}（{phase or '?'}）の PR に #{n} はまとめられません。"
+                          "まとめてよいのは、要件と基本設計、または基本設計と詳細設計だけです。")
+            continue
+        errors += combined_errors(issue, children, others[n]["issue"], others[n].get("children"))
 
     if MAINTENANCE in _labels(issue):
         return errors, warnings
@@ -217,7 +268,18 @@ def main() -> int:
         issue = _get(base, os.environ["GITHUB_TOKEN"])
         if issue and "pull_request" not in issue and NEXT_PHASE.get(phase_of(issue) or ""):
             children = _get(f"{base}/sub_issues?per_page=100", os.environ["GITHUB_TOKEN"]) or []
-    errors, warnings = check(head, pr.get("body") or "", issue, pattern, children)
+    others = {}
+    if parsed and children:   # 本文が閉じるほかの Issue のうち、次の工程の子（まとめた PR）
+        want = NEXT_PHASE.get(phase_of(issue) or "")
+        kids = {c["number"]: c for c in children if phase_of(c) == want}
+        for n in {int(x) for x in CLOSES_RE.findall(pr.get("body") or "")} - {parsed[1]}:
+            if n in kids:
+                grand = None
+                if NEXT_PHASE.get(want or ""):
+                    sub = base.rsplit("/", 1)[0] + f"/{n}/sub_issues?per_page=100"
+                    grand = _get(sub, os.environ["GITHUB_TOKEN"]) or []
+                others[n] = {"issue": kids[n], "children": grand}
+    errors, warnings = check(head, pr.get("body") or "", issue, pattern, children, others)
 
     for w in warnings:
         print(f"::warning::{w}")

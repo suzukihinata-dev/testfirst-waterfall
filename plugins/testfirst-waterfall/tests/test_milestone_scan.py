@@ -485,3 +485,15 @@ def test_shared_or_unwritten_includes_still_overlap():
 def test_excludes_naming_the_other_goal_separates_them():
     d = feature_data(b_includes=(), b_excludes=["スキルの発見（「探索の完了」で扱う）"])
     assert [o["number"] for o in scope_check(d, "VDM の実装", TODAY)["overlaps"]] == [91]
+
+
+# ---------- CI の時間の見込み（設定の ci_runners・ci_minutes、v0.12.0） ----------
+
+def test_next_status_estimates_ci_time_from_runners_and_minutes():
+    d = project()
+    assert next_status(d, "7", TODAY)["ci"] is None          # 設定がなければ出さない
+    d.update(ci_runners=1, ci_minutes=6)
+    r = next_status(d, "7", TODAY)
+    # 作業の Issue（Open、まとめレビュー・人の作業・人の判断を除く）1件につき PR 1本
+    assert r["ci"] == {"runners": 1, "minutes": 6, "prs": 8, "hours": 0.8, "warning": None}
+    assert "- CI：runner 1 台、1 回 6 分、残りの PR 約 8 本 → CI だけで約 0.8 時間" in format_next(r)

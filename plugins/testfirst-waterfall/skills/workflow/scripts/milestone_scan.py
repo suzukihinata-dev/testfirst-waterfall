@@ -611,6 +611,8 @@ def next_status(data: dict, spec: str, today: date) -> dict:
     open_members = [i for i in members if i["state"] == "open"]
     open_work = [i for i in open_members if REVIEW_BATCH not in _labels(i)]
     remaining = sum(effort.get(size_of(i), 1) for i in open_work)
+    ci = ci_estimate(data, [i for i in open_work if not ({OPS, DECISION} & _labels(i))],
+                     (team or {}).get("max_parallel") if team else None)
     due = _local_date(ms.get("due_on"))
     sc, why = scope_of(ms)
     return {
@@ -624,7 +626,26 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         "ops": ops, "decisions": decisions, "criteria": criteria_of(ms, by_num), "order": data.get("order", "tree"),
         "team": (team or {}).get("name"), "member": member,
         "max_parallel": (team or {}).get("max_parallel") if team else None,
+        "ci": ci,
     }
+
+
+def ci_estimate(data: dict, work: list[dict], max_parallel: int | None) -> dict | None:
+    """残りの PR の CI にかかる時間の見込み（設定の ci_runners・ci_minutes）。どちらもなければ None。
+
+    PR は作業の Issue 1件につき1本と数える。runner の台数より多く並べても、CI は台数ずつしか流れない。
+    """
+    runners, minutes = data.get("ci_runners"), data.get("ci_minutes")
+    if not runners and not minutes:
+        return None
+    prs = len(work)
+    out = {"runners": runners, "minutes": minutes, "prs": prs, "hours": None, "warning": None}
+    if minutes:
+        out["hours"] = round(prs * minutes / max(1, runners or 1) / 60, 1)
+    if runners and max_parallel and max_parallel > runners:
+        out["warning"] = (f"同時に最大 {max_parallel} 件進めても、CI は runner {runners} 台で順に流れる"
+                          f"（並べた分だけ CI の待ちが伸びる）。max_parallel を {runners} 程度にするか、runner を増やす")
+    return out
 
 
 # ---------- 出力 ----------
@@ -726,6 +747,17 @@ def format_next(r: dict) -> str:
     if r.get("team"):
         out.append(f"- チーム：{r['team']}（同時に最大 {r['max_parallel']} 件）"
                    + (f"、{r['member']} として見ている" if r.get("member") else ""))
+    ci = r.get("ci")
+    if ci:
+        parts = [f"runner {ci['runners']} 台" if ci["runners"] else "runner の台数は未設定"]
+        if ci["minutes"]:
+            parts.append(f"1 回 {ci['minutes']:g} 分")
+        line = f"- CI：{'、'.join(parts)}、残りの PR 約 {ci['prs']} 本"
+        if ci["hours"] is not None:
+            line += f" → CI だけで約 {ci['hours']:g} 時間（runner が空いていても順に流れる分）"
+        out.append(line)
+        if ci["warning"]:
+            out.append(f"- ⚠ {ci['warning']}")
     if not r["total"]:
         out.append("- Issue がありません。紐付け（triage）と分解（plan）で範囲を整えてください。")
     if r["complete"]:
@@ -809,6 +841,7 @@ def load() -> dict:
         cfg = json.loads((root / ".testfirst-waterfall.json").read_text(encoding="utf-8"))
     return {"repo": repo, "issues": issues, "milestones": milestones, "prs": prs, "me": me,
             "style": cfg.get("task_id_style", "milestone"), "effort_days": cfg.get("effort_days"),
+            "ci_runners": cfg.get("ci_runners"), "ci_minutes": cfg.get("ci_minutes"),
             "order": cfg.get("achieve_order", "tree")}
 
 

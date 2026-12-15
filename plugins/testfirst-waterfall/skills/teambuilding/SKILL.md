@@ -10,7 +10,7 @@ description: >
   --assign <team>.
 argument-hint: "[チーム名] [--preset standard|small|design|impl] [--edit]"
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # エージェントのチームを作る（teambuilding）
@@ -28,7 +28,7 @@ metadata:
   - `team`（既定）：レビュアーとリーダーの両方が、PR の今のコミットに承認を記録したら、ユーザーの承認を待たずにマージする（ラベル `team-approved`）。まとめレビューの確認項目には入れない。
   - `human`：AI のレビューのあとも、これまでどおり `review-deferred` でマージし、まとめレビューで人が確かめる。
   - どちらでも、テスト・工程のゲート・CI・フック・ブランチ保護は飛ばさない。
-- **並列の度合い（`max_parallel`）。** 同時に進める Issue の数の上限。作業のメンバーの数を超えては並ばない。
+- **並列の度合い（`max_parallel`）。** 同時に進める Issue の数の上限。作業のメンバーの数を超えては並ばない。CI の runner の台数（設定 `ci_runners`）を超えて並べても、PR の CI は台数ずつしか流れず、待ちが伸びるだけ（`team.py validate` が警告する）。
 - **動かし方は2通り、定義は共通。**
   - リーダー方式：`achieve <Milestone> --assign <チーム>` のセッションがリーダーになり、メンバーをサブエージェント（worktree で分離）として起動する。
   - 独立セッション方式：メンバーごとに別のセッション（Claude Code・Codex を混ぜてよい）で `achieve <Milestone> --as <メンバー>` を動かす。Issue と PR は、コメントの印による予約で取り合う（先に書いた方が勝つ）。
@@ -95,7 +95,7 @@ metadata:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py" init <名前> --preset <雛形> --out /tmp/<名前>.json
    ```
-2. `team.py validate /tmp/<名前>.json` でエラーがないことを確かめる。警告（受け持つ役割のない工程、並びきらない `max_parallel`）は、そのままでよいかを確かめる。
+2. `team.py validate /tmp/<名前>.json` でエラーがないことを確かめる。警告（受け持つ役割のない工程、並びきらない `max_parallel`、runner の台数を超える `max_parallel`）は、そのままでよいかを確かめる。
 3. 承認を得るために示す：`team.py show /tmp/<名前>.json`（役割の表と連携の図）と、次の点。
    - `approval: team` なら「レビュアーとリーダーが承認した PR は、あなたの承認なしでマージされます。まとめレビューには載りません（`gh pr list --label team-approved --state merged` で見られます）」
    - Issue とラベルの変更（下の4）

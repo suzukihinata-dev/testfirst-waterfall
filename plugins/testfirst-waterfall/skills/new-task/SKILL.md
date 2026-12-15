@@ -6,9 +6,9 @@ description: >
   piece of work appears during a test-first waterfall task and needs its own Issue.
   It creates a GitHub Issue with the phase label, Milestone and template body, and links
   it as a Sub-Issue of its parent.
-argument-hint: "<req|bd|dd|imp|st> <タイトル> [--parent <番号>] [--milestone <Milestone 名>] [--assign <チーム>]"
+argument-hint: "<req|bd|dd|imp|st|maint> <タイトル> [--parent <番号>] [--milestone <Milestone 名>] [--assign <チーム>]"
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # タスク（Issue）の起票
@@ -19,6 +19,7 @@ metadata:
 
 1. 引数からフェーズ（REQ / BD / DD / IMP / ST）または種類（人の作業 `ops`・人の判断 `decision`）、タイトル、親 Issue、Milestone を読み取る。足りないものは次の順で補う。
    - 人が行う作業（実データの投入、人による調査・確認、外部への依頼）は `ops`、人が決めないと進めない問いは `decision` にする（工程ラベルは付けない。テンプレートは `ops.md`・`decision.md`）。`decision` は、止まる Issue の blocked by に登録する。起票したら、`/testfirst-waterfall:makedecision #<番号>` の手順4で、問い・選択肢・推奨をその Issue のコメントに書いてよい（答えると反映される）。
+   - 保守・基盤の作業（CI、開発用のツール、リポジトリの設定。`maint`）は、ラベル `maintenance` と `phase:bd` を付け、親は付けない（`workflow` スキルの `references/phases.md` の「保守・基盤の作業」）。本文は `## 目的`・`## 今の数字`（計測の結果。まだなら「試しで取る」）・`## 目標の指標`・`## 受入基準`（確かめられる数字）と、冒頭の `> 規模:`。Milestone は付けなくてよい。
    - フェーズが不明なら、V字の順序で親の1つ下（REQ → BD → DD → IMP）にする。
    - Milestone（目標）は、Issue の工程を「対象の工程」に含む Open な目標から、`/testfirst-waterfall:triage` と同じ規則で決める。
      1. 親の目標が、この工程を対象にしているなら、それ（例：BD の下の DD は、同じ「設計を完了させる」へ）。
@@ -31,8 +32,9 @@ metadata:
 2. 同じ内容の Open な Issue がないか検索する（`gh issue list --search "<キーワード> in:title" --state open`）。あれば起票せずにユーザーに示す。
 3. `.github/ISSUE_TEMPLATE/<フェーズ>.md` から本文を作り、分かっている欄（親 Issue、設計書のパス、テストリスト）を埋める。本文の冒頭に `> 規模: 小／中／大` を必ず書く（目安：小＝半日、中＝1日、大＝2日。完了見込みに使う）。
 4. 起票し、親があれば Sub-Issue として接続する（`skills/workflow/references/github-ops.md` の「Issue」「Sub-Issue」）。
-   - `--assign <チーム>` があれば、`python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py" assign <チーム> --issue <番号>` でラベル `team:<チーム>` を付ける（Milestone のチームより優先。先に `team.py validate <チーム>`）。
-   - 親以外に完了を待つ Issue があれば、「blocked by」として登録し、本文の冒頭に `> 依存: #<番号>` と書く（同じ文書の「依存（blocked by）」）。
+   - **ラベル・Milestone・担当・本文は、`gh issue create` の1回で付ける**（`--label` を工程・`planned`・`blocked-by-upstream`・`team:<チーム>` の分だけ重ね、`--milestone`、担当が決まっていれば `--assignee`、本文は依存の行まで書いてから `--body-file`）。起票のあとにラベルや本文を1つずつ足さない（編集のたびに Issue のイベントが起き、Actions を起動するリポジトリがあるため）。
+   - `--assign <チーム>` があれば、先に `team.py validate <チーム>` を通し、ラベル `team:<チーム>` を起票と同じ1回で付ける（Milestone のチームより優先。ラベルがなければ先に `gh label create "team:<チーム>" --force`）。起票したあとで付けるときは `python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py" assign <チーム> --issue <番号>`。
+   - 親以外に完了を待つ Issue があれば、本文の冒頭に `> 依存: #<番号>` を書いてから起票し、起票のあとで「blocked by」として登録する（同じ文書の「依存（blocked by）」。Sub-Issue と blocked by の登録は、Issue のイベントにならない）。
 5. 結果を報告する：Issue 番号、タスクID、URL、親子関係。
    - TASK.md と依存関係の図（`docs/DEPENDENCIES.md`）は自動で更新されるので、編集しない。
 

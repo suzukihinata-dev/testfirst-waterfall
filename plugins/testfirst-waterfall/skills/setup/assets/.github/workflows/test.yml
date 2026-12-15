@@ -1,7 +1,14 @@
 # testfirst-waterfall: テストを実行する CI。
-# PR のゲート「CI Green」と、release のゲート（全テスト + pending ゼロ）は、このワークフローの結果で判断する。
-# 「setup: begin」〜「setup: end」と「Run tests」の run は、/testfirst-waterfall:setup が
+# PR のゲート「CI Green」と、release のゲート（全テスト + pending ゼロ）は、このワークフローの結果（ジョブ `test`）で判断する。
+# 「setup: begin」〜「setup: end」と「Run tests」「Run changed tests」の run は、/testfirst-waterfall:setup が
 # .testfirst-waterfall.json の test_command とプロジェクトの言語に合わせて書き換える。
+#
+# runner が少なくても待ちが伸びないように、1つのジョブの中で順に確かめる（ジョブごとの準備とキューの順番を払わない）。
+#   - 生成スクリプトのテスト（scripts/tests）は、scripts/ か設定が変わったときだけ
+#   - 上流（要件・基本設計・詳細設計）の PR で、変わったのが docs/ とテストのファイルだけなら、変わったテストだけを流す
+#     （先に書いた pending のテストが読めて、pending として扱われることを確かめる。スタブやコードを含む PR は全テスト）
+#   - pending が残っていないかの検査は、main に入る直前（main 向けの PR、release / hotfix ブランチ）だけ
+# develop への push（PR のマージ）では流さない。PR で通った内容と同じなので、代わりに毎日1回、全テストを流す。
 name: Test
 
 on:
@@ -9,8 +16,10 @@ on:
     branches: [develop, main, "release/**"]
   push:
     # release / hotfix ブランチへの push でも実行する。main 向けの PR でイベントが来なかった場合でも、
-    # release の検査（no-pending を含む）が必ず残るようにするため。
-    branches: [develop, main, "release/**", "hotfix/**"]
+    # release の検査（pending の検査を含む）が必ず残るようにするため。
+    branches: [main, "release/**", "hotfix/**"]
+  schedule:
+    - cron: "41 17 * * *"   # 毎日 02:41 JST。デフォルトブランチ（develop）の全テスト（マージの組み合わせで壊れていないか）
   workflow_dispatch:   # release の手順で、実行が見つからないときの再実行用
 
 jobs:
@@ -18,6 +27,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # PR のマージ用のコミットと、その親（base）。変わったファイルを調べるため
+
+      - name: Decide what to run
+        id: plan
+        run: |
+          full=true; tooling=true; pending=false; changed_tests=""
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            echo "$files" | grep -qE '^(scripts/|\.testfirst-waterfall\.json$|\.github/workflows/test\.yml$)' || tooling=false
+            test_re='^tests/(.*/)?(test_[^/]*\.py|[^/]*_test\.(py|go)|[^/]*\.(test|spec)\.[cm]?[jt]sx?|[^/]*Tests?\.(java|kt))$'
+            others=$(echo "$files" | grep -vE '^docs/' | grep -vE "$test_re" | grep -v '^$' || true)
+            if [ "${{ github.base_ref }}" = develop ] && [ -n "$files" ] && [ -z "$others" ]; then
+              full=false
+              changed_tests=$(git diff --name-only --diff-filter=d HEAD^1 HEAD | grep -E "$test_re" | tr '\n' ' ' || true)
+            fi
+            if [ "${{ github.base_ref }}" = main ]; then pending=true; fi
+          else
+            case "${{ github.ref }}" in refs/heads/release/*|refs/heads/hotfix/*) pending=true ;; esac
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "tooling=$tooling" >> "$GITHUB_OUTPUT"
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          echo "changed_tests=$changed_tests" >> "$GITHUB_OUTPUT"
+          echo "全テスト: $full / 生成スクリプトのテスト: $tooling / pending の検査: $pending / 変わったテスト: ${changed_tests:-なし}"
+
+      # TASK.md 生成スクリプト自体のテスト（プロジェクトの言語に関係なく実行する）
+      - uses: actions/setup-python@v5
+        if: steps.plan.outputs.tooling == 'true'
+        with:
+          python-version: "3.12"
+      - name: Test the tooling scripts
+        if: steps.plan.outputs.tooling == 'true'
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest -q -p no:cacheprovider scripts/tests
+
       # --- setup: begin ---
       - uses: actions/setup-python@v5
         with:
@@ -28,29 +74,17 @@ jobs:
           if [ -f requirements.txt ]; then python3 -m pip install -r requirements.txt; fi
       # --- setup: end ---
       - name: Run tests
+        if: steps.plan.outputs.full == 'true'
         run: python3 -m pytest -q
+      - name: Run changed tests
+        if: steps.plan.outputs.full != 'true' && steps.plan.outputs.changed_tests != ''
+        env:
+          CHANGED_TESTS: ${{ steps.plan.outputs.changed_tests }}
+        run: python3 -m pytest -q $CHANGED_TESTS
 
-  tooling:
-    # TASK.md 生成スクリプト自体のテスト（プロジェクトの言語に関係なく実行する）
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python3 -m pip install pytest
-      - run: python3 -m pytest -q -p no:cacheprovider scripts/tests
-
-  no-pending:
-    # main に入る直前の状態（main 向けの PR、release / hotfix ブランチ）で、pending テストが残っていないことを確認する
-    if: >-
-      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
-      startsWith(github.ref, 'refs/heads/release/') ||
-      startsWith(github.ref, 'refs/heads/hotfix/')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      # main に入る直前の状態（main 向けの PR、release / hotfix ブランチ）で、pending テストが残っていないことを確認する
       - name: Check pending tests
+        if: steps.plan.outputs.pending == 'true'
         run: |
           pattern='xfail\(strict=True, reason="(T|R[0-9]+|BL)-|test\.failing\(|it\.fails\(|@Disabled\("(T|R[0-9]+|BL)-|ignore = "(T|R[0-9]+|BL)-|DISABLED_'
           if [ -d tests ] && grep -rnE "$pattern" tests/; then

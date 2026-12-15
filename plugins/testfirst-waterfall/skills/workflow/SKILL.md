@@ -8,7 +8,7 @@ description: >
   test-first waterfall method. It defines how to run V-model phases with tests written first,
   implement with Canon TDD, and manage tasks only through GitHub Issues.
 metadata:
-  version: "0.11.1"
+  version: "0.12.0"
 ---
 
 # テストファースト・ウォーターフォール（作業手順）
@@ -70,6 +70,8 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | Milestone の範囲で、まとまった作業を洗い出したい | `/testfirst-waterfall:plan <Milestone>` で分解する |
 | Milestone を最後まで進めたい | `/testfirst-waterfall:achieve <Milestone>` |
 | 複数のエージェントで並列に進めたい | `/testfirst-waterfall:teambuilding` でチーム（役割と連携）を作り、`/testfirst-waterfall:achieve <Milestone> --assign <チーム>` |
+| CI・ツール・設定の保守の作業 | V 字にせず、`/testfirst-waterfall:new-task maint <タイトル>`（ラベル `maintenance`）。まず計測と試しで数字を取り、受入基準を書いてから1つの PR で直す（`references/phases.md` の「保守・基盤の作業」） |
+| 規模「小」の木で、子がただ1件 | 要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（`references/phases.md` の「まとめた PR」） |
 | Milestone の付いていない Issue がある | `/testfirst-waterfall:triage` で付け先を決める |
 | 人が行う作業・人が決めること | ラベル `ops`／`decision` の Issue にする（AI は着手しない。`decision` は止まる Issue の blocked by に） |
 | 人の判断を聞きたい・答えを反映したい | `/testfirst-waterfall:makedecision` が、判断が要るものを集めて対応する Issue のコメントで聞き、コメントの答え（`決定: A`）を止まっていた Issue・Milestone・まとめレビューへ反映する |
@@ -93,7 +95,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `/testfirst-waterfall:setup`：リポジトリへの導入
 - `/testfirst-waterfall:new-milestone [名前]`：Milestone（目標）を、目的・対象の工程・スコープ・完了条件・期限の説明付きで作る（既存の目標との重複を点検）
 - `/testfirst-waterfall:plan <Milestone>`：Milestone の目的・対象の工程・期限から Issue を分解・起票する（下流は上流待ちの仮の Issue として）
-- `/testfirst-waterfall:achieve <Milestone>`：Milestone を指定するだけで、紐付け → 分解 → 着手できる Issue を1件ずつ start → finish → マージで自律的に進める。人のレビューは保留し、目標の作業のあとに「まとめレビュー」の Issue でまとめて行う（`references/review.md`）
+- `/testfirst-waterfall:achieve <Milestone>`：Milestone を指定するだけで、紐付け → 分解 → 着手できる Issue を1つのブランチで1件ずつ start → finish → マージで自律的に進める（CI を待つあいだは、依存のないほかの Issue を進める）。人のレビューは保留し、目標の作業のあとに「まとめレビュー」の Issue でまとめて行う（`references/review.md`）
 - `/testfirst-waterfall:triage`：Issue と Milestone の紐付けを点検し、付け先を提案して付け替える
 - `/testfirst-waterfall:teambuilding [チーム名]`：エージェントのチームの役割（リーダー・作業・レビュアー）と連携、承認の方式を定義する。`achieve` / `plan` / `start` / `new-task` の `--assign <チーム>` で割り当てる
 - `/testfirst-waterfall:makedecision [<Milestone>|#<Issue>]`：人の判断が要るものを集めて、対応する Issue のコメントにまとめて書き、コメントに書かれた答えを、止まっていた Issue・Milestone・まとめレビュー・起票へ反映する

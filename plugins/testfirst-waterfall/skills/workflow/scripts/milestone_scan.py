@@ -11,6 +11,7 @@
   scope <Milestone>       Milestone の範囲の点検（plan 用）
       - 迷いのない付け替え（工程がこの目標の範囲にだけ入る Issue）
       - 範囲の重複（要判断）：工程がこの目標とほかの目標の両方の範囲に入る Open な Issue
+        （ほかの目標に付いていて、スコープの「含む」が重ならない・「含まない」でそちらと名指しされているものは除く）
       - ほかの目標で完了済みの Issue（起票し直さない根拠）と、この目標の Issue
   split-check <番号>      分け直しの検査（REQ / BD / DD の finish のゲート）。問題があれば exit 1
       - 子（次の工程の Sub-Issue）があり、どれも仮のまま（本文に「完了後に確定」）でない
@@ -125,6 +126,32 @@ def scope_of(ms: dict) -> tuple[list[str] | None, str]:
             phases = PHASES[:max(PHASES.index(p) for p in phases) + 1]
         return phases, "タイトルからの推定（説明に「対象の工程」を書くと確定する）"
     return None, "「対象の工程」が未記入"
+
+
+SCOPE_ITEM_RE = re.compile(r"^\s*[-*]\s+(.+?)\s*$", re.M)
+
+
+def scope_items(ms: dict, which: str) -> list[str]:
+    """Milestone の説明の「スコープ」の「含む」または「含まない」の項目（空の項目とコメントを除く）。"""
+    desc = re.sub(r"<!--.*?-->", "", ms.get("description") or "", flags=re.S)
+    m = re.search(rf"^#+\s*{which}\s*$(.*?)(?=^#+\s|\Z)", desc, re.M | re.S)
+    return SCOPE_ITEM_RE.findall(m.group(1)) if m else []
+
+
+def scopes_distinct(a: dict, b: dict) -> bool:
+    """2つの目標が、スコープの記述で別のものを扱うと読めるか（対象の工程が重なっても、範囲の重複にしない）。
+
+    - どちらかの「含まない」が、もう一方の目標を `「<目標名>」` で名指ししている（そちらで扱う）
+    - 両方の「含む」が書かれていて、同じ項目（空白を除いて一致、または一方が他方を含む）がない
+    「含む」が片方でも空なら、扱う機能が読めないので区別できない（False）。"""
+    for x, y in ((a, b), (b, a)):
+        if any(f"「{y['title']}」" in item for item in scope_items(x, "含まない")):
+            return True
+    na = {re.sub(r"\s+", "", t) for t in scope_items(a, "含む")}
+    nb = {re.sub(r"\s+", "", t) for t in scope_items(b, "含む")}
+    if not na or not nb:
+        return False
+    return not any(p == q or p in q or q in p for p in na for q in nb)
 
 
 def blockers_of(issue: dict) -> list[int]:
@@ -288,7 +315,7 @@ def scan(data: dict, today: date) -> dict:
             for other in open_ms:
                 osc = scopes[other["title"]][0]
                 common = [p for p in PHASES if osc and p in sc and p in osc]
-                if other["title"] != m["title"] and common:
+                if other["title"] != m["title"] and common and not scopes_distinct(m, other):
                     notes.append(f"「{other['title']}」と対象の工程（{'・'.join(common)}）が重なる"
                                  "（plan で範囲の重複を確認する）")
         findings.append({"title": m["title"], "number": m.get("number"), "due": str(due) if due else None,
@@ -394,6 +421,9 @@ def scope_check(data: dict, spec: str, today: date) -> dict:
             if others or p["target"] is None:
                 overlaps.append(row(i, other=others, reason=p["problem"]))
         elif cur:
+            cur_ms = next((m for m in data["milestones"] if m["title"] == cur["title"]), None)
+            if cur_ms is not None and scopes_distinct(ms, cur_ms):
+                continue    # 工程は重なるが、スコープで別の機能を扱う目標に付いている（重複ではない）
             overlaps.append(row(i, other=[cur["title"]], reason=f"「{cur['title']}」の範囲にも入っている"))
     all_by_num = {i["number"]: i for i in data["issues"] if "pull_request" not in i}
     return {"milestone": {"number": ms.get("number"), "title": title, "scope": scope, "scope_source": why},

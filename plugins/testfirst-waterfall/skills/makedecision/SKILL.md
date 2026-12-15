@@ -11,7 +11,7 @@ description: >
   the Milestone, the batch review and new Issues, so other sessions and agents work from them.
 argument-hint: "[<Milestone> | #<Issue>] [--collect | --apply]"
 metadata:
-  version: "0.11.0"
+  version: "0.11.1"
 ---
 
 # 人の判断を集めて聞き、答えを反映する

@@ -9,7 +9,7 @@ description: >
   and moves them after approval.
 argument-hint: "[--auto]（--auto で承認を省略して、迷いのない候補だけ付け替える）"
 metadata:
-  version: "0.11.0"
+  version: "0.11.1"
 ---
 
 # Issue と Milestone の紐付けの点検

@@ -218,3 +218,13 @@ def test_ask_answer_apply_flow(fakegh):
     assert fakegh("applied", "5", "--key", "5-1", "--body-file", str(body)).returncode == 2   # 二度目
     r = json.loads(fakegh("collect", "--no-overlaps", "--json").stdout)
     assert r["pending"] == [] and r["waiting"] == []
+
+
+def test_overlap_choices_name_the_current_and_the_checked_goal_once():
+    # scope_check は、ほかの目標に付いた Issue の other に今の目標を入れる（#6 の「X か X か」）
+    o = {"number": 85, "title": "x", "current": "SOTA", "other": ["SOTA"], "milestone": "探索", "reason": "r"}
+    r = D.collect([issue(85, ["phase:req"], "", milestone="SOTA")], [o])
+    assert r["candidates"][0]["choices"] == ["SOTA", "探索"]
+    assert "「SOTA」か「探索」か" in D.format_collect(r)
+    none = {"number": 91, "current": None, "other": ["A", "B"], "milestone": "B"}
+    assert D.overlap_choices(none) == ["Milestone なし", "B", "A"]

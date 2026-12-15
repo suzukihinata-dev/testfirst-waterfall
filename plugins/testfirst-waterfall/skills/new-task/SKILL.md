@@ -8,7 +8,7 @@ description: >
   it as a Sub-Issue of its parent.
 argument-hint: "<req|bd|dd|imp|st> <タイトル> [--parent <番号>] [--milestone <Milestone 名>] [--assign <チーム>]"
 metadata:
-  version: "0.11.0"
+  version: "0.11.1"
 ---
 
 # タスク（Issue）の起票

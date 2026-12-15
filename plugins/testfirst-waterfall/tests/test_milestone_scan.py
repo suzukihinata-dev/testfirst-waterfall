@@ -449,3 +449,39 @@ def test_split_check_skips_maintenance_issues():
     assert r["errors"] == [] and "maintenance" in r["warnings"][0]
     data = {"issues": [iss(5, "BD")], "style": "number"}
     assert split_check(data, 5)["errors"]
+
+
+# ---------- 機能ごとの目標どうしは、スコープで区別する（#6） ----------
+
+def feature_ms(number, title, includes=(), excludes=()):
+    desc = ("## 目的\nx\n\n## 対象の工程\n- 要件定義〜総合テスト\n\n## スコープ\n### 含む\n"
+            + "".join(f"- {t}\n" for t in includes or [""]) + "\n### 含まない\n"
+            + "".join(f"- {t}\n" for t in excludes or [""]) + "\n## 完了条件\n- y\n")
+    return {"number": number, "title": title, "state": "open", "due_on": None, "description": desc}
+
+
+def feature_data(b_includes=("画像生成で三面図を作る", "VDM の組み込み"), b_excludes=()):
+    return {"style": "number",
+            "milestones": [feature_ms(1, "探索の完了", ["進化的探索の予算を上げた発見", "クローズドなモデルでの発見"]),
+                           feature_ms(2, "VDM の実装", b_includes, b_excludes)],
+            "issues": [iss(85, "REQ", "探索の完了"), iss(86, "BD", "探索の完了", parent=85),
+                       iss(90, "REQ", "VDM の実装"), iss(91, "BD", None)]}
+
+
+def test_feature_milestones_with_different_includes_do_not_overlap():
+    r = scope_check(feature_data(), "VDM の実装", TODAY)
+    assert [o["number"] for o in r["overlaps"]] == [91]       # Milestone なしの Issue だけが候補
+    notes = {m["title"]: " ".join(m["notes"]) for m in scan(feature_data(), TODAY)["milestones"]}
+    assert "重なる" not in notes["VDM の実装"] and "重なる" not in notes["探索の完了"]
+
+
+def test_shared_or_unwritten_includes_still_overlap():
+    shared = feature_data(b_includes=["クローズドなモデルでの発見と、その比較"])
+    assert [o["number"] for o in scope_check(shared, "VDM の実装", TODAY)["overlaps"]] == [85, 86, 91]
+    blank = feature_data(b_includes=())
+    assert [o["number"] for o in scope_check(blank, "VDM の実装", TODAY)["overlaps"]] == [85, 86, 91]
+
+
+def test_excludes_naming_the_other_goal_separates_them():
+    d = feature_data(b_includes=(), b_excludes=["スキルの発見（「探索の完了」で扱う）"])
+    assert [o["number"] for o in scope_check(d, "VDM の実装", TODAY)["overlaps"]] == [91]

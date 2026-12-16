@@ -364,3 +364,27 @@ def test_creating_an_implementation_placeholder_is_blocked(cmd):
 ])
 def test_other_issue_commands_are_allowed(cmd):
     assert bash(cmd, "feature/T-0001-x") is None
+
+
+# ---------- 同じコマンドの中でのブランチの切り替えと、試しのブランチ（v0.13.0） ----------
+
+@pytest.mark.parametrize("switch", ["git switch -c feature/T-0018-x develop", "git checkout -b feature/T-0018-x",
+                                    "git switch --create=feature/T-0018-x", "git switch feature/T-0018-x"])
+def test_commit_after_switching_in_the_same_command_is_judged_on_the_new_branch(switch):
+    cmd = f'{switch} && git add a.py && git commit -m "test(T-0018): 失敗するテスト [red]"'
+    assert bash(cmd, branch="develop") is None
+
+
+def test_switching_to_a_protected_branch_or_restoring_a_file_does_not_unlock_commits():
+    assert "禁止" in bash('git switch develop && git commit -m "test(T-0018): x"', branch="feature/T-0018-x")
+    # `git checkout <名前>` はファイルの復元と区別できないので、今のブランチ（develop）で判定する
+    assert "禁止" in bash('git checkout feature/T-0018-x && git commit -m "test(T-0018): x"', branch="develop")
+    assert "禁止" in bash('git checkout -- a.py && git commit -m "test(T-0018): x"', branch="develop")
+    # 切り替えたあとの push も、移った先で判定する
+    assert bash("git switch -c feature/T-0018-x && git push -u origin HEAD", branch="develop") is None
+
+
+def test_spike_branches_accept_the_spike_type():
+    assert bash('git commit -m "spike(T-0205): venv を tool_cache に置いて測る"', branch="spike/T-0205-ci") is None
+    assert "形式が違います" in bash('git commit -m "spike(T-0205): x"', branch="feature/T-0205-ci")
+    assert "形式が違います" in bash('git commit -m "spike: x"', branch="spike/T-0205-ci")

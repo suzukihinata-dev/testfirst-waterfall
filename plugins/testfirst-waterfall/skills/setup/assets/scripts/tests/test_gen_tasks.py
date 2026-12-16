@@ -686,3 +686,44 @@ def test_task_label_is_shown_as_task_kind_and_phase_label_wins():
     ], style="number")
     assert "- [ ] T-0005 [TASK] レポートを提出する (#5)" in task
     assert "- [ ] T-0006 [IMP] 実装 (#6)" in task
+
+
+# ---------- 生成を速くする（v0.13.0） ----------
+
+import gen_tasks  # noqa: E402
+
+def test_merged_prs_are_counted_by_one_search(monkeypatch):
+    from gen_tasks import count_merged_prs_by_search, merged_prs_query
+    assert merged_prs_query("o/r", None) == "repo:o/r is:pr is:merged base:develop"
+    assert merged_prs_query("o/r", "2026-12-06T00:00:00Z").endswith("merged:>2026-12-06T00:00:00Z")
+    seen = []
+
+    def fake(url, token):
+        seen.append(url)
+        return {"total_count": 7, "items": []}, None
+    monkeypatch.setattr(gen_tasks, "_get_page", fake)
+    assert count_merged_prs_by_search("o/r", "tok", "2026-12-06T00:00:00Z") == 7
+    assert len(seen) == 1 and "/search/issues?q=repo%3Ao/r%20is%3Apr" in seen[0] and "per_page=1" in seen[0]
+
+
+def test_main_fetches_everything_once_and_in_parallel(monkeypatch, tmp_path):
+    import threading
+    calls, threads = [], set()
+
+    def rec(name, value):
+        def fn(repo, token):
+            calls.append(name)
+            threads.add(threading.get_ident())
+            return value
+        return fn
+    for name, value in (("fetch_issues", []), ("fetch_milestones", []), ("fetch_relations", {}),
+                        ("fetch_pulls", []), ("fetch_branch_activity", {}), ("fetch_release_status", None)):
+        monkeypatch.setattr(gen_tasks, name, rec(name, value))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.chdir(tmp_path)
+    assert gen_tasks.main(["--out", str(tmp_path / "docs")]) == 0
+    assert sorted(calls) == sorted(["fetch_issues", "fetch_milestones", "fetch_relations", "fetch_pulls",
+                                    "fetch_branch_activity", "fetch_release_status"])
+    assert threading.get_ident() not in threads
+    assert (tmp_path / "docs" / "TASK.md").exists()

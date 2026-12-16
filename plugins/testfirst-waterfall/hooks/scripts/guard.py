@@ -231,6 +231,30 @@ def commit_message(args: list[str], heredocs: list[str]) -> tuple[Optional[str],
     return (_resolve(msg, heredocs) if msg is not None else None), no_verify
 
 
+SPIKE_PREFIX = "spike/"   # 保守の試しのブランチ（PR にしない）。コミットの type に spike も使える
+
+
+def switch_target(sub: str, args: list[str]) -> tuple[bool, Optional[str]]:
+    """`git switch` / `git checkout` で移る先のブランチ。(移るか, ブランチ名。detached なら None)。
+
+    `git checkout <名前>` はファイルの復元と区別できないので、移るとはみなさない（今のブランチで判定する）。"""
+    takes_value = {"-c", "-C", "--create", "--force-create", "-b", "-B", "--orphan"}
+    for i, a in enumerate(args):
+        if a in takes_value:
+            return (True, args[i + 1]) if i + 1 < len(args) else (False, None)
+        if a.startswith(("--create=", "--force-create=", "--orphan=")):
+            return True, a.split("=", 1)[1]
+        if a == "--detach" or (a == "-d" and sub == "switch"):
+            return True, None
+        if a == "--":
+            return False, None
+    if sub == "switch":
+        positional = [a for a in args if not a.startswith("-")]
+        if positional and positional[0] != "-":
+            return True, positional[0]
+    return False, None
+
+
 def check_commit(args, branch, cfg, heredocs) -> Optional[str]:
     if branch in cfg["protected_branches"]:
         return (f"`{branch}` ブランチ上でのコミットは禁止です。"
@@ -246,7 +270,8 @@ def check_commit(args, branch, cfg, heredocs) -> Optional[str]:
     subject = msg.strip().splitlines()[0] if msg.strip() else ""
     if subject.startswith(("Merge ", 'Revert "')):
         return None
-    pattern = rf"^(?:{'|'.join(map(re.escape, cfg['commit_types']))})\({cfg['task_id_pattern']}\)!?: \S"
+    types = list(cfg["commit_types"]) + (["spike"] if (branch or "").startswith(SPIKE_PREFIX) else [])
+    pattern = rf"^(?:{'|'.join(map(re.escape, types))})\({cfg['task_id_pattern']}\)!?: \S"
     if not re.match(pattern, subject):
         return (f"コミットメッセージの形式が違います: {subject!r}\n"
                 f"形式: <type>(<タスクID>): <内容>  type は {', '.join(cfg['commit_types'])}\n"
@@ -381,6 +406,12 @@ def check_bash(command: str, cwd: str, cfg: Optional[dict] = None,
         if msg:
             return msg
     body, heredocs = extract_heredocs(command)
+    switched: dict[str, Optional[str]] = {}   # 同じコマンドの中で切り替えたブランチ（場所 → ブランチ）
+
+    def branch_at(path: str) -> Optional[str]:
+        key = os.path.normpath(path)
+        return switched[key] if key in switched else branch_of(path)
+
     for seg in split_segments(body):
         argv = to_argv(mark_expansions(seg))
         if argv and argv[0] == "cd" and len(argv) > 1:
@@ -403,12 +434,17 @@ def check_bash(command: str, cwd: str, cfg: Optional[dict] = None,
         if not cfg_here:
             continue
         msg = None
+        if sub in ("switch", "checkout"):
+            moves, target = switch_target(sub, args)
+            if moves:
+                switched[os.path.normpath(here)] = target
+            continue
         if sub == "commit":
-            msg = check_commit(args, branch_of(here), cfg_here, heredocs)
+            msg = check_commit(args, branch_at(here), cfg_here, heredocs)
         elif sub == "push":
-            msg = check_push(args, branch_of(here), cfg_here)
+            msg = check_push(args, branch_at(here), cfg_here)
         elif sub in HISTORY_CMDS and "--abort" not in args:
-            branch = branch_of(here)
+            branch = branch_at(here)
             if branch in cfg_here["protected_branches"]:
                 msg = (f"`{branch}` ブランチ上での `git {sub}` は禁止です。"
                        "保護ブランチへの取り込みは GitHub の PR で行ってください。")

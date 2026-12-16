@@ -495,5 +495,53 @@ def test_next_status_estimates_ci_time_from_runners_and_minutes():
     d.update(ci_runners=1, ci_minutes=6)
     r = next_status(d, "7", TODAY)
     # 作業の Issue（Open、まとめレビュー・人の作業・人の判断を除く）1件につき PR 1本
-    assert r["ci"] == {"runners": 1, "minutes": 6, "prs": 8, "hours": 0.8, "warning": None}
-    assert "- CI：runner 1 台、1 回 6 分、残りの PR 約 8 本 → CI だけで約 0.8 時間" in format_next(r)
+    assert {k: r["ci"][k] for k in ("runners", "minutes", "prs", "hours", "warning", "source")} == \
+        {"runners": 1, "minutes": 6, "prs": 8, "hours": 0.8, "warning": None, "source": "設定"}
+    assert "- CI：runner 1 台、1 回 6 分（設定）、残りの PR 約 8 本 → CI だけで約 0.8 時間" in format_next(r)
+
+
+
+# ---------- CI の時間を測る（v0.13.0） ----------
+
+def job(sha, made, start, end, run_id=1):
+    day = "2026-12-16T00:"
+    return {"head_sha": sha, "run_id": run_id, "created_at": day + made + "Z",
+            "started_at": day + start + "Z", "completed_at": day + end + "Z"}
+
+
+def test_ci_times_add_up_the_jobs_of_one_push_and_take_medians():
+    from milestone_scan import ci_times_from_jobs
+    jobs = [job("a", "00:00", "01:00", "04:00"), job("a", "00:00", "05:00", "05:30", 2),   # test 3分 + link 0.5分
+            job("b", "10:00", "10:30", "13:30"), job("c", "20:00", "24:00", "26:00")]
+    assert ci_times_from_jobs(jobs) == {"run_minutes": 3.0, "wait_minutes": 2.5, "samples": 3}
+    assert ci_times_from_jobs([]) is None
+
+
+def test_measured_ci_time_is_used_when_ci_minutes_is_not_a_number():
+    d = project()
+    d.update(ci_runners=1, ci_minutes=None, ci_measured={"run_minutes": 3.0, "wait_minutes": 1.5, "samples": 9})
+    r = next_status(d, "7", TODAY)
+    assert r["ci"]["minutes"] == 3.0 and r["ci"]["hours"] == 0.4 and r["ci"]["wait_minutes"] == 1.5
+    text = format_next(r)
+    assert "1 回 3 分（直近の PR の CI を測った値）、runner の待ちの中央値 1.5 分" in text
+    d.update(ci_minutes=6)   # 設定に数があれば、それを使う
+    assert next_status(d, "7", TODAY)["ci"]["minutes"] == 6
+
+
+def test_measure_ci_uses_a_fresh_cache(tmp_path, monkeypatch):
+    import milestone_scan as M
+    cache = tmp_path / "ci.json"
+    cache.write_text('{"run_minutes": 2.0, "wait_minutes": null, "samples": 4}')
+    monkeypatch.setattr(M, "_gh", lambda *a: (_ for _ in ()).throw(AssertionError("呼ばない")))
+    assert M.measure_ci("o/r", cache=cache)["run_minutes"] == 2.0
+    calls = []
+
+    def fake(*args):
+        calls.append(args)
+        if "jobs" in args[1]:
+            return '{"jobs": [{"conclusion": "success", "created_at": "2026-12-16T00:00:00Z", ' \
+                   '"started_at": "2026-12-16T00:01:00Z", "completed_at": "2026-12-16T00:03:00Z"}]}'
+        return '{"workflow_runs": [{"id": 1, "head_sha": "a"}]}'
+    monkeypatch.setattr(M, "_gh", fake)
+    assert M.measure_ci("o/r", cache=cache, max_age=0) == {"run_minutes": 2.0, "wait_minutes": 1.0, "samples": 1}
+    assert len(calls) == 2

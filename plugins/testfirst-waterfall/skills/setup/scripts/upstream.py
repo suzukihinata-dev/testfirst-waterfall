@@ -11,10 +11,12 @@ setup は、インストール済みのプラグインのフォルダではな�
   apply   安全なものだけ書き込む（追加・手を加えていない古いファイルの置き換え・節と行の追記）。
           リポジトリで書き換えたもの・基準が不明で違うもの・設定のキー・削除の候補は触らず、報告する。
           最後に `.testfirst-waterfall.json` の `upstream` に取り込んだ版を記録する
-  runs-on 設定の `runs_on` を、リポジトリのワークフローの `runs-on:` に書く（GitHub には接続しない）
+  ci      設定の `runs_on` と `ci_single_job` を、リポジトリのワークフローに書く（GitHub には接続しない。旧名 runs-on）
 
 ワークフローの `runs-on:` は、リポジトリごとに選ぶ（runner の台数や置き場所が違うため）。比べるときは無視し、
 書き込むときは設定の `runs_on`（ワークフローのファイル名 → ラベル。`default` は全体の既定）、なければ今のファイルの値を残す。
+Link check の起動のきっかけ（`types:`）も同じに扱う。設定 `ci_single_job` が true なら、本文と base の編集だけ（`[edited]`）にする
+（PR の作成と push の検査は Test のジョブの中で行う）。
 
 共通オプション:
   --repo OWNER/NAME   正本のリポジトリ（既定: .testfirst-waterfall.json の upstream.repo → plugin.json の repository）
@@ -43,14 +45,19 @@ CONFIG_ASSET = "testfirst-waterfall.json"
 SECTIONS = {"claude-md-section.md": "CLAUDE.md", "codex/agents-md-section.md": "AGENTS.md"}
 LINES = {"gitignore-section.txt": ".gitignore"}
 TEST_YML = ".github/workflows/test.yml"
+LINK_YML = ".github/workflows/link-check.yml"
+LINK_TYPES_ALL = "[opened, edited, synchronize, reopened, ready_for_review]"
+LINK_TYPES_SINGLE = "[edited]"
 CODEX_PREFIX = "codex/"
 SECTION_RE = re.compile(r"<!-- testfirst-waterfall:begin -->.*?<!-- testfirst-waterfall:end -->", re.S)
 SETUP_BLOCK_RE = re.compile(r"(# --- setup: begin ---\n)(.*?)(^[ \t]*# --- setup: end ---)", re.S | re.M)
 WORKFLOWS = ".github/workflows/"
 # テストのコマンドの行（step の名前から run: まで。間に if: や env: があってもよい）
 RUN_TESTS_RE = re.compile(r"(- name: Run tests\n(?:[ \t]+(?!run:)[^\n]*\n)*?[ \t]+run:)([^\n]*)")
+RUN_PR_RE = re.compile(r"(- name: Run PR tests\n(?:[ \t]+(?!run:)[^\n]*\n)*?[ \t]+run:)([^\n]*)")
 RUN_CHANGED_RE = re.compile(r"(- name: Run changed tests\n(?:[ \t]+(?!run:)[^\n]*\n)*?[ \t]+run:)([^\n]*)")
 RUNS_ON_RE = re.compile(r"^([ \t]*runs-on:)([^\n]*)$", re.M)
+TYPES_RE = re.compile(r"^([ \t]*types:)([^\n]*)$", re.M)
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
@@ -230,6 +237,8 @@ def entries(assets: Path, codex: bool) -> list[dict]:
             out.append({"src": rel, "dst": LINES[rel], "kind": "lines"})
         elif rel == TEST_YML:
             out.append({"src": rel, "dst": rel, "kind": "test-yml"})
+        elif rel == LINK_YML:
+            out.append({"src": rel, "dst": rel, "kind": "link-yml"})
         elif rel.startswith(WORKFLOWS) and rel.endswith((".yml", ".yaml")):
             out.append({"src": rel, "dst": rel, "kind": "workflow"})
         else:
@@ -263,7 +272,23 @@ def normalize_test_yml(text: str | None) -> str | None:
         return None
     text = SETUP_BLOCK_RE.sub(r"\1\3", normalize_workflow(text))
     text = RUN_CHANGED_RE.sub(r"\1 <changed_tests_command>", text)
+    text = RUN_PR_RE.sub(r"\1 <pr_test_command>", text)
     return RUN_TESTS_RE.sub(r"\1 <test_command>", text)
+
+
+def normalize_link_yml(text: str | None) -> str | None:
+    """Link check の起動のきっかけ（ci_single_job で変わる）と runs-on は比べない。"""
+    if text is None:
+        return None
+    return TYPES_RE.sub(r"\1 <types>", normalize_workflow(text), count=1)
+
+
+def pr_tests_command(test_command: str) -> str:
+    """PR で流すテストのコマンド（重いテストの印 slow を除く）。印で外せない言語は全テスト。"""
+    cmd = test_command.strip()
+    if "pytest" in cmd and not re.search(r"pytest\b.*\s-m\s", cmd):
+        return f'{cmd} -m "not slow"'
+    return cmd
 
 
 def changed_tests_command(test_command: str) -> str:
@@ -281,6 +306,7 @@ def merge_test_yml(current: str, new: str) -> str:
     block = SETUP_BLOCK_RE.search(current)
     run = RUN_TESTS_RE.search(current)
     changed = RUN_CHANGED_RE.search(current)
+    pr_run = RUN_PR_RE.search(current)
     out = new
     if block:
         out = SETUP_BLOCK_RE.sub(lambda m: m.group(1) + block.group(2) + m.group(3), out, count=1)
@@ -288,6 +314,8 @@ def merge_test_yml(current: str, new: str) -> str:
         out = RUN_TESTS_RE.sub(lambda m: m.group(1) + run.group(2), out, count=1)
         cmd = changed.group(2) if changed else " " + changed_tests_command(run.group(2))
         out = RUN_CHANGED_RE.sub(lambda m: m.group(1) + cmd, out, count=1)
+        pr_cmd = pr_run.group(2) if pr_run else " " + pr_tests_command(run.group(2))
+        out = RUN_PR_RE.sub(lambda m: m.group(1) + pr_cmd, out, count=1)
     return out
 
 
@@ -302,6 +330,21 @@ def runs_on_value(cfg: dict | None, workflow: str) -> str | None:
     if isinstance(v, str) and v.strip():
         return v.strip()
     return None
+
+
+def link_types_value(cfg: dict | None) -> str | None:
+    """設定 ci_single_job から、Link check の types の値。設定になければ None（今のファイルの値を残す）。"""
+    v = (cfg or {}).get("ci_single_job")
+    if isinstance(v, bool):
+        return LINK_TYPES_SINGLE if v else LINK_TYPES_ALL
+    return None
+
+
+def keep_link_types(current: str | None, new: str, value: str | None) -> str:
+    if value is None and current:
+        m = TYPES_RE.search(current)
+        value = m.group(2).strip() if m else None
+    return TYPES_RE.sub(lambda m: f"{m.group(1)} {value}", new, count=1) if value else new
 
 
 def set_runs_on(text: str, value: str) -> str:
@@ -323,6 +366,8 @@ def _view(kind: str, text: str | None) -> str | None:
         return normalize_test_yml(text)
     if kind == "workflow":
         return normalize_workflow(text)
+    if kind == "link-yml":
+        return normalize_link_yml(text)
     return text
 
 
@@ -409,10 +454,12 @@ def apply_sync(repo_root: Path, items: list[dict], skip: set[str] = frozenset())
         if it["kind"] in ("file", "config"):
             shutil.copyfile(src, dst)
             shutil.copymode(src, dst)
-        elif it["kind"] in ("test-yml", "workflow"):
+        elif it["kind"] in ("test-yml", "workflow", "link-yml"):
             new = src.read_text(encoding="utf-8")
             if it["kind"] == "test-yml" and cur is not None:
                 new = merge_test_yml(cur, new)
+            if it["kind"] == "link-yml":
+                new = keep_link_types(cur, new, link_types_value(cfg))
             new = keep_runs_on(cur, new, runs_on_value(cfg, Path(it["dst"]).stem))
             dst.write_text(new, encoding="utf-8")
         elif it["kind"] == "section":
@@ -433,7 +480,7 @@ def apply_sync(repo_root: Path, items: list[dict], skip: set[str] = frozenset())
 
 
 def write_runs_on(repo_root: Path, names: list[str]) -> list[dict]:
-    """設定の runs_on を、プラグインが入れるワークフロー（names）の runs-on: に書く。変えたものを返す。"""
+    """設定の runs_on と ci_single_job を、プラグインが入れるワークフロー（names）に書く。変えたものを返す。"""
     cfg = _config(repo_root)
     if cfg is None:
         raise SystemExit(f"{CONFIG_NAME} がありません。")
@@ -441,13 +488,20 @@ def write_runs_on(repo_root: Path, names: list[str]) -> list[dict]:
     for name in names:
         path = repo_root / WORKFLOWS / name
         text = _read(path)
-        value = runs_on_value(cfg, Path(name).stem)
-        if text is None or value is None:
+        if text is None:
             continue
-        new = set_runs_on(text, value)
+        new, notes = text, []
+        value = runs_on_value(cfg, Path(name).stem)
+        if value is not None and set_runs_on(new, value) != new:
+            new = set_runs_on(new, value)
+            notes.append(f"runs-on: {value}")
+        types = link_types_value(cfg) if f"{WORKFLOWS}{name}" == LINK_YML else None
+        if types is not None and keep_link_types(None, new, types) != new:
+            new = keep_link_types(None, new, types)
+            notes.append(f"types: {types}")
         if new != text:
             path.write_text(new, encoding="utf-8")
-            changed.append({"file": f"{WORKFLOWS}{name}", "runs_on": value})
+            changed.append({"file": f"{WORKFLOWS}{name}", "runs_on": value, "changes": notes})
     return changed
 
 
@@ -492,8 +546,10 @@ def format_status(up: dict, base: dict | None, warnings: list[str], items: list[
         if it["kind"] == "test-yml":
             note = ("追加後に、言語の準備とテストのコマンドを書き換える" if it["status"] == "missing"
                     else "言語の準備・テストのコマンド・runs-on は今のものを残す")
-        if it["kind"] == "workflow" and it["status"] != "missing":
+        if it["kind"] in ("workflow", "link-yml") and it["status"] != "missing":
             note = (note + " " if note else "") + "runs-on は設定の runs_on（なければ今のもの）"
+        if it["kind"] == "link-yml" and it["status"] != "missing":
+            note += "、types は設定の ci_single_job（なければ今のもの）"
         if it["kind"] == "section":
             note = (note + " " if note else "") + "testfirst-waterfall:begin〜end の節だけ"
         out.append(f"| {LABELS[it['status']]} | `{it['dst']}` | {note} |")
@@ -516,8 +572,9 @@ def _git_root() -> Path:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    ro = sub.add_parser("runs-on", help="設定の runs_on を、ワークフローの runs-on に書く")
-    ro.add_argument("--json", action="store_true")
+    for name in ("ci", "runs-on"):
+        ro = sub.add_parser(name, help="設定の runs_on と ci_single_job を、ワークフローに書く")
+        ro.add_argument("--json", action="store_true")
     for name in ("fetch", "status", "apply"):
         p = sub.add_parser(name)
         p.add_argument("--repo")
@@ -531,11 +588,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     repo_root = _git_root()
-    if args.cmd == "runs-on":
+    if args.cmd in ("ci", "runs-on"):
         names = sorted(p.name for p in (PLUGIN_ROOT / ASSETS / WORKFLOWS).glob("*.yml"))
         changed = write_runs_on(repo_root, names)
         print(json.dumps(changed, ensure_ascii=False, indent=2) if args.json else
-              "\n".join(f"- {c['file']}: runs-on: {c['runs_on']}" for c in changed) or "変更はありません。")
+              "\n".join(f"- {c['file']}: {'、'.join(c['changes'])}" for c in changed) or "変更はありません。")
         return 0
     cfg = {}
     if (repo_root / CONFIG_NAME).exists():

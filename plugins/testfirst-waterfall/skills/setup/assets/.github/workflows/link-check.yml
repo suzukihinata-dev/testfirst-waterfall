@@ -5,6 +5,9 @@
 # Issue 側（ラベルや Milestone）を直したあとは、PR の本文を編集するか、Re-run で再検査する。
 # PR の編集（edited）では、本文か base が変わったときだけ検査する（タイトルだけの編集で runner の順番を使わないため）。
 # タイトルだけの編集の実行は skipped になる。失敗を直したときは、本文の編集か Re-run で検査し直す。
+# 設定 ci_single_job が true のときは、PR の作成と push の検査を Test のジョブ（`test`）の最初の step で行い、
+# このワークフローは本文と base の編集だけを扱う（setup が下の types を書き換える）。
+# マージ済み・閉じた PR は検査しない（runner の順番待ちのあいだにマージされたときに、誤って失敗しないため）。
 name: Link check
 
 on:
@@ -14,19 +17,21 @@ on:
 permissions:
   contents: read
   issues: read
+  pull-requests: read
 
 jobs:
   link:
     if: github.event.action != 'edited' || github.event.changes.body != null || github.event.changes.base != null
     runs-on: ubuntu-latest
     steps:
-      # 検査に要るのはスクリプトと設定だけ（標準ライブラリで動くので、Python の準備もしない。runner の python3 を使う）
+      # 検査は標準ライブラリだけで動くので、Python の準備はしない（runner の python3 を使う）。
+      # sparse checkout は使わない（self-hosted の runner は作業場所を使い回すので、次のジョブの checkout を壊すため）
       - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            scripts/check_pr_link.py
-            .testfirst-waterfall.json
-          sparse-checkout-cone-mode: false
+      - name: Restore the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          git sparse-checkout disable 2>/dev/null || true
+          git reset -q --hard HEAD
       - name: Check PR ↔ Issue ↔ Milestone
         env:
           GITHUB_TOKEN: ${{ github.token }}

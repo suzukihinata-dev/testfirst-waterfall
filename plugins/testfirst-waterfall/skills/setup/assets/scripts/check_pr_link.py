@@ -20,6 +20,8 @@ feature ブランチからの PR について、次を確かめる。1つでも�
   - ラベル ops（人の作業）・decision（人の判断）の Issue は、工程ラベル（4）を問わない
   - ラベル maintenance の Issue（ツールの導入・更新など、目標に属さない保守作業）は 5・6・7 を問わない
   - feature/ 以外のブランチ（release / hotfix / 戻しの PR など）は検査しない
+  - 実行した時点でマージ済み・閉じた PR は検査しない（runner の順番待ちのあいだにマージされると、
+    Issue が閉じていて誤って失敗するため。マージの前の実行で検査は済んでいる）
 
 標準ライブラリだけで動く。環境変数: GITHUB_REPOSITORY, GITHUB_TOKEN, GITHUB_EVENT_PATH（pull_request の内容）。
 """
@@ -247,12 +249,35 @@ def _get(url: str, token: str) -> dict | None:
         raise
 
 
+def already_done(live: dict | None) -> str | None:
+    """今の PR の状態（API）から、検査しない理由を返す。検査するなら None。"""
+    if not live:
+        return None
+    if live.get("merged_at") or live.get("merged"):
+        return f"PR #{live.get('number')} はマージ済みのため検査しません。"
+    if live.get("state") == "closed":
+        return f"PR #{live.get('number')} は閉じているため検査しません。"
+    return None
+
+
 def main() -> int:
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     pr = event["pull_request"]
     head = pr["head"]["ref"]
     if not head.startswith("feature/"):
         print(f"feature ブランチではないため検査しません（{head}）。")
+        return 0
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    live = None
+    if pr.get("number"):
+        try:
+            live = _get(f"{api}/repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{pr['number']}",
+                        os.environ["GITHUB_TOKEN"])
+        except urllib.error.HTTPError:
+            live = None   # 読めなければ、いつもどおり検査する
+    skip = already_done(live)
+    if skip:
+        print(skip)
         return 0
     try:
         cfg = json.loads(Path(".testfirst-waterfall.json").read_text(encoding="utf-8"))
@@ -263,7 +288,6 @@ def main() -> int:
     issue = None
     children = None
     if parsed:
-        api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
         base = f"{api}/repos/{os.environ['GITHUB_REPOSITORY']}/issues/{parsed[1]}"
         issue = _get(base, os.environ["GITHUB_TOKEN"])
         if issue and "pull_request" not in issue and NEXT_PHASE.get(phase_of(issue) or ""):

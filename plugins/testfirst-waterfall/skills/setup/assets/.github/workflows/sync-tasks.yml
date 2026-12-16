@@ -1,10 +1,11 @@
 # GitHub Issue から docs/TASK.md / docs/ARCHIVE.md / docs/DEPENDENCIES.md（依存関係の Mermaid 図）を生成し、develop に push する。
 # 人が手動で実行する必要はない。次のきっかけで自動的に動く。
-#   - Issue の作成・クローズ・開き直し・削除・移動、Milestone の変更
-#   - develop への push（PR のマージ。ラベル・担当・本文・Sub-Issue・「blocked by」の細かい変更は、ここで拾う）
-#   - 毎日1回の定期実行（取りこぼしの保険。完了見込みと「止まっている作業」もこれで日々更新される）
-# Issue のラベル・担当・本文の編集ごとには動かさない（起票のたびに数回ずつ起動し、PR の CI と runner を取り合うため）。
-# 一覧の正は Issue なので、TASK.md の反映が次のきっかけまで遅れても、判断には影響しない。
+#   - Issue の作成・クローズ・開き直し・削除・移動、Milestone の変更（PR のマージは、Issue のクローズで拾う）
+#   - 1時間ごとの定期実行（ラベル・担当・本文・Sub-Issue・「blocked by」の細かい変更は、ここで拾う。
+#     完了見込みと「止まっている作業」もこれで更新される）
+#   - 生成スクリプト・このファイル・設定が develop に入ったとき（導入と更新の初回生成）
+# Issue のラベル・担当・本文の編集と、develop への push ごとには動かさない（PR の CI と runner を取り合うため）。
+# 一覧の正は Issue なので、TASK.md の反映が最大1時間遅れても、判断には影響しない。
 # 注意: issues / milestone / schedule イベントは「デフォルトブランチ」にあるワークフローだけが動く。
 #       このファイルはデフォルトブランチ（main か develop）に必ず置くこと。
 name: Sync TASK.md
@@ -17,9 +18,13 @@ on:
   push:
     # bot 自身の push は docs/ だけを変え、GITHUB_TOKEN による push は他のワークフローを起動しないので、繰り返し実行にはならない。
     branches: [develop]
+    paths:
+      - scripts/gen_tasks.py
+      - .github/workflows/sync-tasks.yml
+      - .testfirst-waterfall.json
   workflow_dispatch:   # 失敗時の再実行用（通常は使わない）
   schedule:
-    - cron: "17 18 * * *"   # 毎日 03:17 JST
+    - cron: "17 * * * *"   # 1時間ごと（毎時 17 分）
 
 permissions:
   contents: write
@@ -42,9 +47,14 @@ jobs:
         with:
           ref: ${{ env.TARGET_BRANCH }}
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      # self-hosted の runner は作業場所を使い回す。前のジョブが残した状態（sparse checkout など）を戻す
+      - name: Restore the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          git sparse-checkout disable 2>/dev/null || true
+          git reset -q --hard HEAD
+
+      # 生成スクリプトは標準ライブラリだけで動くので、Python の準備はしない（runner の python3 を使う）
 
       # 起票の直後に読むので、Sub-Issue と「blocked by」の接続は、次のきっかけ（develop への push か定期実行）で図に出る。
       # runner を掴んだまま待たない（runner が少ないと、待つあいだ PR の CI が止まるため）。
@@ -53,7 +63,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TASK_TZ: Asia/Tokyo
-        run: python scripts/gen_tasks.py --out docs
+        run: python3 scripts/gen_tasks.py --out docs
 
       - name: Commit and push if changed
         run: |

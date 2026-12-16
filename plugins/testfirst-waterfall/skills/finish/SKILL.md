@@ -8,7 +8,7 @@ description: >
   for the agent team's review instead of merging.
 argument-hint: "[Issue番号] [--as <メンバー>]（番号を省略するとブランチ名から判定）"
 metadata:
-  version: "0.12.0"
+  version: "0.13.0"
 ---
 
 # 完了（ゲートの確認と PR 作成）
@@ -39,4 +39,4 @@ metadata:
    - 手元のゲートでは通ったのに CI で落ちた場合は、まず実行環境の違い（言語の版、OS、環境変数、DB の有無）を疑う。CI のログで原因を確かめ、コードを直すか、版の違いなら `setup` の更新モード（§2 の4）を提案する。
    - チェックが1つもない場合は「CI Green」を満たしたと書かず、Test ワークフローがないことを報告し、`/testfirst-waterfall:setup` の更新モードを提案する。
    - 失敗した場合は、ログ（`gh run view <run-id> --log-failed`）を読んで原因を報告し、直すかユーザーに聞く。
-7. PR の URL と CI の結果を報告する。マージは人のレビュー後に行う。自分ではマージしない。`--as` のときは、リーダーへの報告として、PR 番号・ゲートの確認結果・仮定・起票した Issue を最後に書いて終える（マージはリーダーが、レビュアーとリーダーの承認のあとに行う）。例外は、ユーザーに明示的に頼まれた場合と、`/testfirst-waterfall:achieve` の自律実行（Milestone の指定がその範囲のマージの許可。CI が Green のときだけ、ラベル `review-deferred` を付けて merge commit でマージする。develop の必須チェックに `test` と `link` があれば、自動マージ `gh pr merge --auto --merge` を予約してよい）。
+7. PR の URL と CI の結果を報告する。マージは人のレビュー後に行う。自分ではマージしない。`--as` のときは、リーダーへの報告として、PR 番号・ゲートの確認結果・仮定・起票した Issue を最後に書いて終える（マージはリーダーが、レビュアーとリーダーの承認のあとに行う）。例外は、ユーザーに明示的に頼まれた場合と、`/testfirst-waterfall:achieve` の自律実行（Milestone の指定がその範囲のマージの許可。CI が Green のときだけ、ラベル `review-deferred` を付けて merge commit でマージする。develop の必須チェックに `test` と `link`（設定 `ci_single_job` が `true` なら `test`）があるなら、自動マージ `gh pr merge --auto --merge` を予約してよい）。

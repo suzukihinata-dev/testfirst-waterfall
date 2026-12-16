@@ -43,7 +43,9 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -678,13 +680,25 @@ def fetch_release_status(repo: str, token: str) -> dict | None:
         base = tag or "main"
         cmp, _ = _get_page(f"{api}/repos/{repo}/compare/{base}...develop?per_page=1", token)
         status = release_status_from_compare(cmp, base, tag)
-        # 比較の API はコミットを250件までしか返さないので、PR の数はマージ済みの PR の一覧から数える
-        pulls = _get_all(f"/repos/{repo}/pulls?state=closed&base=develop&per_page=100", token)
-        status["merged_prs"] = count_merged_prs(pulls, latest.get("published_at") if tag else None)
+        # 比較の API はコミットを250件までしか返さないので、PR の数は検索で数える（閉じた PR の全ページを読まない）
+        status["merged_prs"] = count_merged_prs_by_search(repo, token, latest.get("published_at") if tag else None)
         return status
     except Exception as e:   # noqa: BLE001  表示の補助なので、失敗しても生成は止めない
         print(f"::warning::リリースとの差を取得できませんでした: {e}", file=sys.stderr)
         return None
+
+
+def merged_prs_query(repo: str, since: str | None) -> str:
+    q = f"repo:{repo} is:pr is:merged base:develop"
+    return q + (f" merged:>{since}" if since else "")
+
+
+def count_merged_prs_by_search(repo: str, token: str, since: str | None) -> int:
+    """develop へマージした PR の数（since より後）。検索の API の件数だけを読む（1回の呼び出し）。"""
+    api = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    q = urllib.parse.quote(merged_prs_query(repo, since))
+    res, _ = _get_page(f"{api}/search/issues?q={q}&per_page=1", token)
+    return int(res.get("total_count", 0))
 
 
 def fetch_milestones(repo: str, token: str) -> list[dict]:
@@ -769,12 +783,15 @@ def main(argv: list[str] | None = None) -> int:
         if not repo or not token:
             print("GITHUB_REPOSITORY と GITHUB_TOKEN を設定してください", file=sys.stderr)
             return 2
-        issues = fetch_issues(repo, token)
-        milestones = fetch_milestones(repo, token)
-        merge_relations(issues, fetch_relations(repo, token))
-        ctx["pulls"] = fetch_pulls(repo, token)
-        ctx["branches"] = fetch_branch_activity(repo, token)
-        ctx["release"] = fetch_release_status(repo, token)
+        # 読み取りは互いに独立しているので、並べて取る（runner を使う時間を、いちばん遅い1つの分に縮める）
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = {name: pool.submit(fn, repo, token) for name, fn in (
+                ("issues", fetch_issues), ("milestones", fetch_milestones), ("relations", fetch_relations),
+                ("pulls", fetch_pulls), ("branches", fetch_branch_activity), ("release", fetch_release_status))}
+            got = {name: job.result() for name, job in jobs.items()}
+        issues, milestones = got["issues"], got["milestones"]
+        merge_relations(issues, got["relations"])
+        ctx.update(pulls=got["pulls"], branches=got["branches"], release=got["release"])
 
     style = cfg["style"]
     task, archive = render(issues, style, milestones, ctx=ctx)

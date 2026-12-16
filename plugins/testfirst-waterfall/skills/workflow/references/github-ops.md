@@ -119,7 +119,7 @@ gh pr create --base develop --title "feat(T-0018): パスワード照合" --body
 gh pr checks --watch            # CI を待つ
 gh pr merge <番号> --merge      # squash しない
 
-# 自動マージ（CI が通ったら GitHub がマージする）。develop の必須チェックに test と link があるときだけ使う
+# 自動マージ（CI が通ったら GitHub がマージする）。develop の必須チェックに test と link（ci_single_job が true なら test）があるときだけ使う
 gh repo view --json autoMergeAllowed --jq .autoMergeAllowed
 gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts
 gh pr merge <番号> --auto --merge
@@ -132,8 +132,8 @@ gh pr view <番号> --json state,mergedAt,autoMergeRequest   # あとで、マ�
 
 ## TASK.md と依存関係の図の同期（自動）
 
-- TASK.md / ARCHIVE.md / DEPENDENCIES.md（依存関係の Mermaid 図）は、Issue の作成・クローズ・開き直し、Milestone の変更、develop への push（PR のマージ）、毎日1回の定期実行で自動で再生成される。`gh workflow run` を実行したり、ユーザーに実行を頼んだりしない。
-- ラベル・担当・本文の編集、Sub-Issue と「blocked by」の付け外しだけでは再生成されない（runner を取り合わないため）。次の PR のマージか、毎日の定期実行で反映される。一覧の正は Issue なので、判断には Issue を読む（`milestone_scan.py`）。
+- TASK.md / ARCHIVE.md / DEPENDENCIES.md（依存関係の Mermaid 図）は、Issue の作成・クローズ・開き直し（PR のマージで Issue が閉じるときを含む）、Milestone の変更、1時間ごとの定期実行で自動で再生成される。`gh workflow run` を実行したり、ユーザーに実行を頼んだりしない。
+- ラベル・担当・本文の編集、Sub-Issue と「blocked by」の付け外しだけでは再生成されない（runner を取り合わないため）。次の Issue のクローズか、1時間ごとの定期実行で反映される（最大1時間遅れる）。一覧の正は Issue なので、判断には Issue を読む（`milestone_scan.py`）。
 - 最新の内容を見るときは、ブランチを切り替えずにリモートから読む。
   ```bash
   git fetch -q origin develop && git show origin/develop:docs/TASK.md

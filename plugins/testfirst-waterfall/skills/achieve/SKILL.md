@@ -11,7 +11,7 @@ description: >
   member agents, reviewer approval and leader approval; with --as <member> it runs as one member.
 argument-hint: "<Milestone 番号・名前・URL> [--assign <チーム>] [--as <メンバー>] [--review-each] [--max <件数>]"
 metadata:
-  version: "0.12.0"
+  version: "0.13.0"
 ---
 
 # Milestone（目標）を完了させる（自律実行）
@@ -22,7 +22,7 @@ metadata:
 
 - **Milestone を指定することは、その範囲の自律実行を許可すること。** 範囲は、Milestone の説明の「対象の工程」と「スコープ（含む／含まない）」、つまり Milestone に入っている Issue の集合。ユーザーは「#7 を完了させて」と言うだけでよい。
 - **人のレビューは、目標の作業が終わってからまとめて行う。** 実行中は、PR ごとのレビュー（DD のレビューのゲートを含む）を保留し、AI がマージして先へ進む。保留した PR はすべて「まとめレビュー」の Issue（ラベル `review-batch`）に記録する。この Issue が閉じるまで、Milestone は完了しない。
-- **機械のゲートは保留しない。** テスト（`test_command`）、工程のゲート（`finish` の確認）、CI（`test`・`link`）、フックのルールは、すべて満たしてからマージする。
+- **機械のゲートは保留しない。** テスト（`test_command`）、工程のゲート（`finish` の確認）、CI（`test`・`link`。設定 `ci_single_job` が `true` なら、紐付けの検査は `test` の中）、フックのルールは、すべて満たしてからマージする。
 - **1つのブランチで1件ずつ、要件の木ごとに縦に進める。** 着手できる Issue（親と依存先が完了している、担当がいない）を選び、`start` → 工程の作業 → `finish` → マージを繰り返す。規模「小」の木では、要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（`workflow` スキルの `references/phases.md` の「まとめた PR」）。既定（設定 `achieve_order: "tree"`）では、着手済みの要件の木を実装と受入テストの接続まで通してから、次の木へ進む（動くものと仮定の当否を早く確かめるため）。`"phase"` にすると、全要件 → 全基本設計 →…と工程ごとに横に進む。
 - **CI を待つあいだも止まらない。** PR を作ったら、CI の結果を待たずに、着手できるほかの Issue（その PR の Issue に依存しないもの）へ進む。マージは自動マージ（`gh pr merge --auto`）に任せ、通ったことをあとで確かめる。runner が少ないと CI の待ちが長く、待つあいだ何も進まないため。CI を待つ PR は3本までにする（develop との衝突を増やさないため）。
 - **人の作業（`ops`）と人の判断（`decision`）には着手しない。** 一覧にして報告し、判断を待つ Issue の下流だけを止めて、ほかは進める。判断は `/testfirst-waterfall:makedecision` の手順で、対応する Issue のコメントに問いとしてまとめ、答えがコメントに書かれたら、実行のたびに反映してから進む。
@@ -89,7 +89,7 @@ metadata:
 7. **マージ**（`--review-each` のときは行わず、次の Issue へ）：
    1. 要件・基本設計・詳細設計の PR なら、分け直しの検査 `python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/milestone_scan.py" split-check <Issue番号>` が通ることを確かめる（まとめた PR は、閉じる Issue それぞれで。CI の `link` も同じ検査をする）。通らなければ子の Issue を分け直してから戻る。
    2. ラベルを付ける：`gh pr edit <PR番号> --add-label review-deferred`
-   3. **自動マージを使えるとき**（`gh repo view --json autoMergeAllowed` が true で、develop の必須チェックに `test` と `link` がある：`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts`）は、CI の途中でも自動マージを予約して、次の Issue へ進む。CI がすべて通ると GitHub がマージする。まとめレビューへの記録は、マージを確かめたとき（手順3の2）に行う。
+   3. **自動マージを使えるとき**（`gh repo view --json autoMergeAllowed` が true で、develop の必須チェックに `test` と `link`（設定 `ci_single_job` が `true` なら `test`）がある：`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts`）は、CI の途中でも自動マージを予約して、次の Issue へ進む。CI がすべて通ると GitHub がマージする。まとめレビューへの記録は、マージを確かめたとき（手順3の2）に行う。
       ```bash
       gh pr merge <PR番号> --auto --merge
       ```
@@ -173,6 +173,6 @@ metadata:
 - マージするのは、この Milestone の Issue の PR だけ。main へのマージ、release、タグ、Milestone のクローズは行わない。
 - まとめレビューのチェックを AI が付けない。まとめレビューの Issue を AI が閉じない。
 - 1つのブランチと PR で扱う Issue は1件。例外は、規模「小」の木で、親とただ1つの子（要件と基本設計、または基本設計と詳細設計）をまとめるときだけ（チームで並列に進めるときも、メンバー1人が持つのは1件ずつ）。
-- CI を待つ PR は3本まで。自動マージは、develop の必須チェックに `test` と `link` があるリポジトリでだけ使う。
+- CI を待つ PR は3本まで。自動マージは、develop の必須チェックに `test` と `link`（設定 `ci_single_job` が `true` なら `test`）があるリポジトリでだけ使う。
 - チームで進めるとき：マージ・Milestone の説明・まとめレビューを書き換えるのはリーダーだけ。レビュアーは作者と別のエージェントにする。承認はコミットごとで、承認のあとに push されたら承認し直す。予約していない Issue に手を付けない。
 - まとめレビューで問題が見つかったら、`change-request` の Issue として起票し、同じ Milestone で直す（`workflow` スキルの「作業中に新しいタスクが出たとき」）。

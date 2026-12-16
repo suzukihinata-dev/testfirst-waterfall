@@ -289,7 +289,8 @@ def test_runs_on_from_the_config_wins_and_can_be_written_per_workflow(tmp_path):
     cfg = {"runs_on": {"default": ["self-hosted", "mac-mini"], "sync-tasks": "ubuntu-latest"}}
     (repo / ".testfirst-waterfall.json").write_text(json.dumps(cfg))
     changed = u.write_runs_on(repo, ["test.yml", "sync-tasks.yml", "link-check.yml"])
-    assert changed == [{"file": ".github/workflows/test.yml", "runs_on": "[self-hosted, mac-mini]"}]
+    assert changed == [{"file": ".github/workflows/test.yml", "runs_on": "[self-hosted, mac-mini]",
+                        "changes": ["runs-on: [self-hosted, mac-mini]"]}]
     assert "runs-on: [self-hosted, mac-mini]" in (repo / ".github/workflows/test.yml").read_text()
     assert u.runs_on_value({"runs_on": {"default": ""}}, "test") is None
     assert u.runs_on_value({}, "test") is None
@@ -299,3 +300,59 @@ def test_runs_on_from_the_config_wins_and_can_be_written_per_workflow(tmp_path):
     items = u.plan_sync(repo, new, new, codex=False)
     u.apply_sync(repo, [dict(it, status="outdated") for it in items])
     assert "runs-on: ubuntu-latest" in (repo / ".github/workflows/sync-tasks.yml").read_text()
+
+
+# ---------- PR で流すテストと、1ジョブの CI（v0.13.0） ----------
+
+LINK = """on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+jobs:
+  link:
+    runs-on: ubuntu-latest
+"""
+
+
+@pytest.mark.parametrize("cmd,expected", [
+    ("python3 -m pytest -q", 'python3 -m pytest -q -m "not slow"'),
+    ('python3 -m pytest -q -m "not e2e"', 'python3 -m pytest -q -m "not e2e"'),
+    ("npm test", "npm test"),
+])
+def test_pr_tests_command(cmd, expected):
+    assert u.pr_tests_command(cmd) == expected
+
+
+def test_merge_keeps_or_derives_the_pr_test_command():
+    new = NEW_YML.replace("      - name: Run changed tests", "      - name: Run PR tests\n        if: x\n"
+                          "        run: python3 -m pytest -q -m \"not slow\"\n      - name: Run changed tests")
+    old = OLD_YML.replace("python3 -m pytest -q", "python3 -m pytest -q tests")
+    out = u.merge_test_yml(old, new)
+    assert 'run: python3 -m pytest -q tests -m "not slow"' in out          # 前の版にはなかった → 作る
+    mine = out.replace('tests -m "not slow"', 'tests -m "not e2e"')
+    assert 'run: python3 -m pytest -q tests -m "not e2e"' in u.merge_test_yml(mine, new)   # 書き換えたものは残す
+    assert u.normalize_test_yml(mine) == u.normalize_test_yml(new)
+
+
+def test_single_job_sets_the_link_check_triggers(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".github/workflows").mkdir(parents=True)
+    (repo / ".github/workflows/link-check.yml").write_text(LINK)
+    (repo / ".testfirst-waterfall.json").write_text(json.dumps({"ci_single_job": True}))
+    changed = u.write_runs_on(repo, ["link-check.yml"])
+    assert changed[0]["changes"] == ["types: [edited]"]
+    text = (repo / ".github/workflows/link-check.yml").read_text()
+    assert "types: [edited]" in text
+    # 1ジョブにしても、正本と比べて書き換えとはみなさない。更新しても残る（設定がなければ今の値）
+    assert u.normalize_link_yml(text) == u.normalize_link_yml(LINK)
+    base = make_root(tmp_path / "base", {".github/workflows/link-check.yml": LINK})
+    new = make_root(tmp_path / "new", {".github/workflows/link-check.yml": LINK + "    steps: [new]\n"})
+    (repo / ".testfirst-waterfall.json").write_text(json.dumps({}))
+    items = u.plan_sync(repo, new, base, codex=False)
+    assert items[0]["kind"] == "link-yml" and items[0]["status"] == "outdated"
+    u.apply_sync(repo, items)
+    text = (repo / ".github/workflows/link-check.yml").read_text()
+    assert "types: [edited]" in text and "steps: [new]" in text
+    (repo / ".testfirst-waterfall.json").write_text(json.dumps({"ci_single_job": False}))
+    u.write_runs_on(repo, ["link-check.yml"])
+    assert "types: [opened, edited, synchronize, reopened, ready_for_review]" in \
+        (repo / ".github/workflows/link-check.yml").read_text()

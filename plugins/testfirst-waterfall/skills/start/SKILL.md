@@ -8,7 +8,7 @@ description: >
   it hands the Issue to an agent team; with --as <member> it starts as that team member.
 argument-hint: "<Issue番号> [--assign <チーム>] [--as <メンバー>]（番号を省略すると自分に割り当てられた Open な Issue から選ぶ）"
 metadata:
-  version: "0.12.0"
+  version: "0.13.0"
 ---
 
 # タスクへの着手

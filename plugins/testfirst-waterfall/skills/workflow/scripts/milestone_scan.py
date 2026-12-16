@@ -36,7 +36,9 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import date, datetime
+from statistics import median
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -630,16 +632,73 @@ def next_status(data: dict, spec: str, today: date) -> dict:
     }
 
 
+def _ts(iso: str | None) -> datetime | None:
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")) if iso else None
+    except ValueError:
+        return None
+
+
+def ci_times_from_jobs(jobs: list[dict]) -> dict | None:
+    """PR の CI のジョブ（API の jobs に head_sha を足したもの）から、PR の push 1回あたりの実行の分数と、
+    ジョブが runner を待った分数の中央値。同じコミットのジョブ（test と link など）は足し合わせる。"""
+    per_push: dict[str, float] = {}
+    waits = []
+    for j in jobs:
+        made, start, end = _ts(j.get("created_at")), _ts(j.get("started_at")), _ts(j.get("completed_at"))
+        if start and end and end >= start:
+            key = j.get("head_sha") or str(j.get("run_id"))
+            per_push[key] = per_push.get(key, 0.0) + (end - start).total_seconds()
+        if made and start and start >= made:
+            waits.append((start - made).total_seconds())
+    if not per_push:
+        return None
+    return {"run_minutes": round(median(per_push.values()) / 60, 1),
+            "wait_minutes": round(median(waits) / 60, 1) if waits else None, "samples": len(per_push)}
+
+
+def measure_ci(repo: str, runs: int = 15, cache: Path | None = None, max_age: int = 3600) -> dict | None:
+    """直近の PR の CI（完了した実行）の時間を GitHub Actions から測る。1時間はキャッシュを使う。取れなければ None。"""
+    if cache and cache.exists() and time.time() - cache.stat().st_mtime < max_age:
+        try:
+            return json.loads(cache.read_text(encoding="utf-8")) or None
+        except ValueError:
+            pass
+    try:
+        listed = json.loads(_gh("api", f"repos/{repo}/actions/runs?event=pull_request&status=completed&per_page={runs}"))
+        jobs = []
+        for run in listed.get("workflow_runs", []):
+            got = json.loads(_gh("api", f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=20"))
+            jobs += [dict(j, head_sha=run.get("head_sha")) for j in got.get("jobs", [])
+                     if j.get("conclusion") not in ("skipped", None)]
+        result = ci_times_from_jobs(jobs)
+    except (RuntimeError, ValueError, KeyError):
+        return None
+    if cache:
+        try:
+            cache.write_text(json.dumps(result or {}), encoding="utf-8")
+        except OSError:
+            pass
+    return result
+
+
 def ci_estimate(data: dict, work: list[dict], max_parallel: int | None) -> dict | None:
     """残りの PR の CI にかかる時間の見込み（設定の ci_runners・ci_minutes）。どちらもなければ None。
 
+    ci_minutes が数でなければ、直近の PR の CI を測った値（data["ci_measured"]）を使う。
     PR は作業の Issue 1件につき1本と数える。runner の台数より多く並べても、CI は台数ずつしか流れない。
     """
     runners, minutes = data.get("ci_runners"), data.get("ci_minutes")
+    measured = data.get("ci_measured") or {}
+    source = "設定"
+    if not isinstance(minutes, (int, float)) or isinstance(minutes, bool):
+        minutes, source = measured.get("run_minutes"), "直近の PR の CI を測った値"
     if not runners and not minutes:
         return None
     prs = len(work)
-    out = {"runners": runners, "minutes": minutes, "prs": prs, "hours": None, "warning": None}
+    out = {"runners": runners, "minutes": minutes, "prs": prs, "hours": None, "warning": None,
+           "source": source if minutes else None, "wait_minutes": measured.get("wait_minutes"),
+           "samples": measured.get("samples")}
     if minutes:
         out["hours"] = round(prs * minutes / max(1, runners or 1) / 60, 1)
     if runners and max_parallel and max_parallel > runners:
@@ -751,7 +810,9 @@ def format_next(r: dict) -> str:
     if ci:
         parts = [f"runner {ci['runners']} 台" if ci["runners"] else "runner の台数は未設定"]
         if ci["minutes"]:
-            parts.append(f"1 回 {ci['minutes']:g} 分")
+            parts.append(f"1 回 {ci['minutes']:g} 分（{ci['source']}）")
+        if ci.get("wait_minutes") is not None:
+            parts.append(f"runner の待ちの中央値 {ci['wait_minutes']:g} 分")
         line = f"- CI：{'、'.join(parts)}、残りの PR 約 {ci['prs']} 本"
         if ci["hours"] is not None:
             line += f" → CI だけで約 {ci['hours']:g} 時間（runner が空いていても順に流れる分）"
@@ -842,7 +903,21 @@ def load() -> dict:
     return {"repo": repo, "issues": issues, "milestones": milestones, "prs": prs, "me": me,
             "style": cfg.get("task_id_style", "milestone"), "effort_days": cfg.get("effort_days"),
             "ci_runners": cfg.get("ci_runners"), "ci_minutes": cfg.get("ci_minutes"),
+            "ci_measured": _measured(repo, cfg, root),
             "order": cfg.get("achieve_order", "tree")}
+
+
+def _measured(repo: str, cfg: dict, root: Path) -> dict | None:
+    """ci_minutes が数でないとき（null）だけ、直近の PR の CI を測る（キャッシュは .git の中）。"""
+    v = cfg.get("ci_minutes")
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return None
+    try:
+        git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], capture_output=True, text=True,
+                                 cwd=root).stdout.strip()
+    except OSError:
+        git_dir = ""
+    return measure_ci(repo, cache=Path(git_dir) / "testfirst-ci-time.json" if git_dir else None)
 
 
 def load_team_state(data: dict, spec: str, name: str | None, member: str | None) -> None:

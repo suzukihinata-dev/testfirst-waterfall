@@ -38,5 +38,7 @@
     "default": "ubuntu-latest"
   },
   "ci_runners": null,
-  "ci_minutes": null
+  "ci_minutes": null,
+  "ci_single_job": false,
+  "pr_test_budget_seconds": null
 }

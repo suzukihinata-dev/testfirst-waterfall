@@ -1,14 +1,18 @@
 # testfirst-waterfall: テストを実行する CI。
 # PR のゲート「CI Green」と、release のゲート（全テスト + pending ゼロ）は、このワークフローの結果（ジョブ `test`）で判断する。
-# 「setup: begin」〜「setup: end」と「Run tests」「Run changed tests」の run は、/testfirst-waterfall:setup が
-# .testfirst-waterfall.json の test_command とプロジェクトの言語に合わせて書き換える。
+# 「setup: begin」〜「setup: end」と「Run tests」「Run PR tests」「Run changed tests」の run は、
+# /testfirst-waterfall:setup が .testfirst-waterfall.json の test_command とプロジェクトの言語に合わせて書き換える。
 #
 # runner が少なくても待ちが伸びないように、1つのジョブの中で順に確かめる（ジョブごとの準備とキューの順番を払わない）。
+#   - PR と Issue と目標の紐付けの検査（設定 ci_single_job が true のとき。Link check のジョブの代わり）
 #   - 生成スクリプトのテスト（scripts/tests）は、scripts/ か設定が変わったときだけ
+#   - PR では、重いテスト（印 slow）を除いて流す（Run PR tests）。重いテストは毎日の定期実行と release / hotfix / main で流す。
+#     設定 pr_test_budget_seconds を超えたら警告する（重いテストに印を付ける合図）
 #   - 上流（要件・基本設計・詳細設計）の PR で、変わったのが docs/ とテストのファイルだけなら、変わったテストだけを流す
-#     （先に書いた pending のテストが読めて、pending として扱われることを確かめる。スタブやコードを含む PR は全テスト）
+#     （先に書いた pending のテストが読めて、pending として扱われることを確かめる。スタブやコードを含む PR はテストを流す）
 #   - pending が残っていないかの検査は、main に入る直前（main 向けの PR、release / hotfix ブランチ）だけ
 # develop への push（PR のマージ）では流さない。PR で通った内容と同じなので、代わりに毎日1回、全テストを流す。
+# GitHub のホストの runner でも self-hosted の runner でも動く（runs-on は設定 runs_on で選ぶ。setup が書く）。
 name: Test
 
 on:
@@ -20,7 +24,12 @@ on:
     branches: [main, "release/**", "hotfix/**"]
   schedule:
     - cron: "41 17 * * *"   # 毎日 02:41 JST。デフォルトブランチ（develop）の全テスト（マージの組み合わせで壊れていないか）
-  workflow_dispatch:   # release の手順で、実行が見つからないときの再実行用
+  workflow_dispatch:   # release の手順での再実行と、保守の試しのブランチで CI の時間を測るとき（全テスト）
+
+permissions:
+  contents: read
+  issues: read          # 紐付けの検査（Issue と Milestone を読む）
+  pull-requests: read   # 紐付けの検査（PR がマージ済みかを読む）
 
 jobs:
   test:
@@ -30,11 +39,19 @@ jobs:
         with:
           fetch-depth: 2   # PR のマージ用のコミットと、その親（base）。変わったファイルを調べるため
 
+      # self-hosted の runner は作業場所を使い回す。前のジョブが残した状態（sparse checkout など）を戻す
+      - name: Restore the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          git sparse-checkout disable 2>/dev/null || true
+          git reset -q --hard HEAD
+
       - name: Decide what to run
         id: plan
         run: |
-          full=true; tooling=true; pending=false; changed_tests=""
+          full=true; scope=all; tooling=true; pending=false; link=false; changed_tests=""
           if [ "${{ github.event_name }}" = pull_request ]; then
+            scope=pr
             files=$(git diff --name-only HEAD^1 HEAD)
             echo "$files" | grep -qE '^(scripts/|\.testfirst-waterfall\.json$|\.github/workflows/test\.yml$)' || tooling=false
             test_re='^tests/(.*/)?(test_[^/]*\.py|[^/]*_test\.(py|go)|[^/]*\.(test|spec)\.[cm]?[jt]sx?|[^/]*Tests?\.(java|kt))$'
@@ -44,43 +61,93 @@ jobs:
               changed_tests=$(git diff --name-only --diff-filter=d HEAD^1 HEAD | grep -E "$test_re" | tr '\n' ' ' || true)
             fi
             if [ "${{ github.base_ref }}" = main ]; then pending=true; fi
+            if grep -qE '"ci_single_job"[[:space:]]*:[[:space:]]*true' .testfirst-waterfall.json 2>/dev/null; then link=true; fi
           else
             case "${{ github.ref }}" in refs/heads/release/*|refs/heads/hotfix/*) pending=true ;; esac
           fi
-          echo "full=$full" >> "$GITHUB_OUTPUT"
-          echo "tooling=$tooling" >> "$GITHUB_OUTPUT"
-          echo "pending=$pending" >> "$GITHUB_OUTPUT"
-          echo "changed_tests=$changed_tests" >> "$GITHUB_OUTPUT"
-          echo "全テスト: $full / 生成スクリプトのテスト: $tooling / pending の検査: $pending / 変わったテスト: ${changed_tests:-なし}"
+          budget=$(grep -oE '"pr_test_budget_seconds"[[:space:]]*:[[:space:]]*[0-9]+' .testfirst-waterfall.json 2>/dev/null | grep -oE '[0-9]+$' || true)
+          {
+            echo "full=$full"; echo "scope=$scope"; echo "tooling=$tooling"; echo "pending=$pending"
+            echo "link=$link"; echo "changed_tests=$changed_tests"; echo "budget=$budget"
+          } >> "$GITHUB_OUTPUT"
+          echo "範囲: $scope / テスト: $full / 紐付け: $link / 生成スクリプト: $tooling / pending の検査: $pending / 変わったテスト: ${changed_tests:-なし}"
+
+      # PR と Issue と目標の紐付け（scripts/check_pr_link.py。標準ライブラリだけで動く）
+      - name: Check PR ↔ Issue ↔ Milestone
+        if: steps.plan.outputs.link == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_pr_link.py
 
       # TASK.md 生成スクリプト自体のテスト（プロジェクトの言語に関係なく実行する）
       - uses: actions/setup-python@v5
-        if: steps.plan.outputs.tooling == 'true'
+        if: steps.plan.outputs.tooling == 'true' && runner.environment == 'github-hosted'
         with:
           python-version: "3.12"
       - name: Test the tooling scripts
         if: steps.plan.outputs.tooling == 'true'
         run: |
-          python3 -m pip install pytest
-          python3 -m pytest -q -p no:cacheprovider scripts/tests
+          if command -v uv >/dev/null; then
+            uv run -q --no-project --python 3.12 --with pytest python -m pytest -q -p no:cacheprovider scripts/tests
+          else
+            python3 -m venv "$RUNNER_TEMP/tooling"
+            "$RUNNER_TEMP/tooling/bin/python" -m pip install -q pytest
+            "$RUNNER_TEMP/tooling/bin/python" -m pytest -q -p no:cacheprovider scripts/tests
+          fi
 
       # --- setup: begin ---
       - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.12"
       - name: Install dependencies
         run: |
-          python3 -m pip install --upgrade pip pytest
-          if [ -f requirements.txt ]; then python3 -m pip install -r requirements.txt; fi
+          # self-hosted の runner では、venv を作業場所の外（runner の tool_cache）に置き、依存のファイルが同じあいだ使い回す
+          key=$(cat requirements*.txt pyproject.toml 2>/dev/null | shasum -a 256 | cut -c1-16)
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            venv="${RUNNER_TOOL_CACHE:-$HOME/.cache}/testfirst-venv/${GITHUB_REPOSITORY//\//-}-py3.12-$key"
+          else
+            venv="$RUNNER_TEMP/venv"
+          fi
+          if [ ! -f "$venv/.ready" ]; then
+            rm -rf "$venv"
+            if command -v uv >/dev/null; then
+              uv venv -q --python 3.12 "$venv"
+              uv pip install -q --python "$venv/bin/python" pytest
+              if [ -f requirements.txt ]; then uv pip install -q --python "$venv/bin/python" -r requirements.txt; fi
+            else
+              python3 -m venv "$venv"
+              "$venv/bin/python" -m pip install -q --upgrade pip pytest
+              if [ -f requirements.txt ]; then "$venv/bin/python" -m pip install -q -r requirements.txt; fi
+            fi
+            touch "$venv/.ready"
+          fi
+          echo "$venv/bin" >> "$GITHUB_PATH"
       # --- setup: end ---
+      - name: Start the test clock
+        run: echo "TEST_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Run tests
-        if: steps.plan.outputs.full == 'true'
+        if: steps.plan.outputs.full == 'true' && steps.plan.outputs.scope != 'pr'
         run: python3 -m pytest -q
+      - name: Run PR tests
+        if: steps.plan.outputs.full == 'true' && steps.plan.outputs.scope == 'pr'
+        run: python3 -m pytest -q -m "not slow"
       - name: Run changed tests
         if: steps.plan.outputs.full != 'true' && steps.plan.outputs.changed_tests != ''
         env:
           CHANGED_TESTS: ${{ steps.plan.outputs.changed_tests }}
         run: python3 -m pytest -q $CHANGED_TESTS
+      - name: Check the PR test budget
+        if: steps.plan.outputs.scope == 'pr' && steps.plan.outputs.full == 'true' && steps.plan.outputs.budget != ''
+        run: |
+          spent=$(( $(date +%s) - TEST_STARTED ))
+          budget=${{ steps.plan.outputs.budget }}
+          echo "PR のテスト: ${spent} 秒（予算 ${budget} 秒）"
+          if [ "$spent" -gt "$budget" ]; then
+            msg="PR のテストが ${spent} 秒かかり、予算 ${budget} 秒（pr_test_budget_seconds）を超えました。重いテストに印 slow を付け、毎日の定期実行と release で流してください（phases.md の「重いテスト」）。"
+            echo "::warning::$msg"
+            echo "- ⚠ $msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # main に入る直前の状態（main 向けの PR、release / hotfix ブランチ）で、pending テストが残っていないことを確認する
       - name: Check pending tests

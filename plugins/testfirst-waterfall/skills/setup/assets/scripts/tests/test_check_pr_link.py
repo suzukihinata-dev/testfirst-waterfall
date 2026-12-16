@@ -177,3 +177,31 @@ def test_dd_and_imp_cannot_share_one_pr_and_unrelated_issues_only_warn():
     assert any("まとめられません" in e for e in errors)
     errors, warnings = check("feature/T-0012-a", "Closes #12\nCloses #99", iss(), children=None)
     assert errors == [] and "#99" in warnings[0]
+
+
+# ---------- マージ済み・閉じた PR は検査しない（v0.13.0） ----------
+
+def test_merged_or_closed_prs_are_not_checked():
+    from check_pr_link import already_done
+    assert already_done(None) is None
+    assert already_done({"number": 5, "state": "open", "merged_at": None}) is None
+    assert "マージ済み" in already_done({"number": 5, "state": "closed", "merged_at": "2026-12-16T00:00:00Z"})
+    assert "閉じている" in already_done({"number": 5, "state": "closed", "merged_at": None})
+
+
+def test_main_skips_a_pr_merged_while_waiting(monkeypatch, tmp_path):
+    event = {"pull_request": {"number": 5, "head": {"ref": "feature/T-0012-a"}, "body": "Closes #12"}}
+    (tmp_path / "event.json").write_text(json.dumps(event))
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "event.json"))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    urls = []
+
+    def fake_get(url, token):
+        urls.append(url)
+        if url.endswith("/pulls/5"):
+            return {"number": 5, "state": "closed", "merged_at": "2026-12-16T00:00:00Z"}
+        return iss(state="closed")   # Issue は PR のマージで閉じている
+    monkeypatch.setattr(check_pr_link, "_get", fake_get)
+    assert check_pr_link.main() == 0
+    assert urls == ["https://api.github.com/repos/o/r/pulls/5"]

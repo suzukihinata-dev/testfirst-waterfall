@@ -81,6 +81,12 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 - **重複の判定は、リポジトリの全 Issue を相手に行う。** ほかの目標や Milestone なしにある Issue、完了済みの Issue（手順2の「ほかの目標で完了済み」）と同じ内容のものは作らない。「範囲の重複（要判断）」の Issue と同じ内容のものも、(c) で決まるまで作らない。
 - BD / DD を作るときの親は、(b)・(c) で付け替えたあとの REQ / BD を使う（親が「残す」になった REQ の子は、この目標には作らない）。
 
+**(a2) 骨組みにする要件（設定 `checkpoints` の `skeleton` が `true` のとき）**
+- 要件が2つ以上あり、まだ何も実装していない目標では、最初に実装まで通す要件を1つ選ぶ（`testfirst-workflow` スキルの `references/checkpoints.md` の「骨組みの選び方」）。画面からデータまでを通る、いちばん小さいもの。なければ、要件を分けて作る案にする。
+- 確認の Issue（ラベル `decision`、印 `<!-- testfirst-checkpoint:skeleton req=#<要件> -->`）を起票する案に加える。OK が出るまで、ほかの要件の基本設計から下は止まる（要件定義と見本は進む）。
+- すでに骨組みの確認の Issue がある（閉じたものを含む）、または実装が終わった要件がある目標には作らない。
+- 計画の要点に、どの要件を骨組みにするかと、その理由を1文で書く。
+
 **(b) 付け替え（迷いなし）**
 - 手順2の「付け替え（迷いなし）」の Issue を、この Milestone へ付け替える案に入れる（工程がこの目標の範囲にだけ入る Issue。例：Milestone なしの REQ、対象の工程が書かれていない R1 に入っている REQ）。
 - タスクIDの方式が `number`（`T-0003`）なら、付け替えてもタスクIDは変わらない。`milestone`（旧方式、`R1-0003`）の場合は、着手済みの Issue を付け替えると ID が食い違うので、付け替えを提案せず、`setup` の更新モードで `number` 方式に切り替えることを勧める。
@@ -101,7 +107,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
    - 何人日の超過か、どの工程が多くを占めるかを示す。
    - 対策の案を2〜3個出す（例：範囲を一部の REQ に絞って残りを次の Milestone に移す／期限を延ばす／深さを絞る＝基本設計まででいったん区切る）。
    - 決めるのはユーザー。勝手に範囲を削らない。
-4. 見積もりは目安であることを必ず書く（規模の換算は仮定）。
+4. 見積もりは目安であることを必ず書く（規模の換算は仮定）。設定 `checkpoints` があれば、人が見る回数（骨組み1回、要件ごとに見本と実物）と、その待ちが見積もりに入っていないことも書く。
 5. 設定に `ci_runners`・`ci_minutes` があれば、`milestone_scan.py next` の「CI」の行（残りの PR の数 × CI 1回の時間 ÷ runner の台数）も示す。runner が少ないと、作業の量とは別に CI の待ちが期限を左右する。チームの `max_parallel` が runner の台数より多いときは、並べても CI の待ちが伸びるだけだと警告する。規模「小」の木は、工程をまとめた PR（`references/phases.md` の「まとめた PR」）で PR の数を減らせることも書く。
 
 ### 5. 計画を示す
@@ -127,6 +133,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
   > 依存: #<番号>（なければ「なし」）
   > 規模: 小 / 中 / 大
   ```
+- 骨組みの確認の Issue は、要件を起票したあとに作り（印に要件の番号が要る）、この計画で起票した、ほかの要件の基本設計に「blocked by」として登録する。
 - 「依存」に親以外の Issue があれば、「blocked by」としても登録する（`testfirst-workflow` スキルの `references/github-ops.md` の「依存（blocked by）」）。起票する Issue どうしの依存は、両方を起票し終えてから登録する。
 - 承認された付け替えを行う：`gh issue edit <番号> --milestone "<名前>"`
 - 「残す」に決まった Issue は、この Milestone の説明のスコープ「含まない」に追記する（承認を得た文面で。`gh api -X PATCH "repos/{owner}/{repo}/milestones/<番号>" -F description=@/tmp/milestone.md`）。

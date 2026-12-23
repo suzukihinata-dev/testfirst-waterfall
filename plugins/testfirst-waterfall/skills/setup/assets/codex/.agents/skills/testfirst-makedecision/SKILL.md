@@ -27,6 +27,7 @@ description: >
   | Open な人の判断の Issue（ラベル `decision`） | その Issue | `decision` |
   | まとめレビューの、確認されていない PR の仮定 | その Milestone のまとめレビューの Issue（PR ごとに1項目） | `assumption` |
   | 範囲の重複（どの目標で扱うか） | 重なっている Issue | `overlap` |
+  | 見て確かめる確認点（見本・骨組み・実物） | その確認の Issue。見せるものができてから聞くので、候補には出ない（`testfirst-workflow` スキルの `references/checkpoints.md`） | `checkpoint` |
   | 作業中の Issue の中で閉じる問い | その Issue | `other` |
   | 範囲や方針が変わる、下流の多くの前提になる問いで、Issue がないもの | 先に `decision` の Issue を起票し（`$testfirst-new-task`、テンプレート `decision.md`、止まる Issue の blocked by に登録）、その Issue | `decision` |
 
@@ -68,6 +69,7 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
    - `closed`（decision の Issue が、結論なしで閉じられた）、`replied`（「決定」の行がない返信）：返信を読んで結論を解釈し、「#N の 1 は A（<根拠の一文>）と読みました」とユーザーに確かめる。確かめられないとき（`achieve` の自律実行の中）は反映せず、報告に回す。
    - `partial`（一部の項目だけ答えがある）：すべての項目に答えがそろうまで反映しない（報告に回す）。ユーザーが、答えた分だけ反映するよう頼んだときは、そうしてよい。
    - 答えが問いの前提を変える（「どちらでもない」「そもそも要らない」）ときは、そのまま反映先を考える。新しい問いが生まれたら、手順4で聞く。
+   - **種類が `checkpoint`**（見て確かめる確認点）：下の表ではなく、`testfirst-workflow` スキルの `references/checkpoints.md` の「答えを反映する」に従う。「直す」のときは確認の Issue を閉じず、直してからもう一度聞く。
 2. **反映先を決める。**
 
    | 反映先 | いつ | どうする |
@@ -112,7 +114,7 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
 3. **示して承認を得る。** 単独で実行したときは、書き込む Issue と下書きをまとめて示し、直してほしい点を聞いてから書く。`achieve` の自律実行から行うときは、示さずに書いてよい。
 4. **書く。** 印と答え方はスクリプトが付ける：
    ```bash
-   python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/decisions.py" ask <Issue番号> --kind <decision|assumption|overlap|other> --items <項目数> [--prs 12,15] [--issues 15,16] --body-file <ファイル>
+   python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/decisions.py" ask <Issue番号> --kind <decision|assumption|overlap|checkpoint|other> --items <項目数> [--prs 12,15] [--issues 15,16] --body-file <ファイル>
    ```
    - `--prs`：仮定を聞く PR（まとめレビューのとき。聞いた PR は次から候補に出ない）。
    - `--issues`：止まる・関係する Issue（反映するときの手がかり）。

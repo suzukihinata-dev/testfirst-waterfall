@@ -29,7 +29,8 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - タスクの追加・着手・完了は Issue の操作で行う（起票、Assignee、ラベル、Milestone、クローズ）。
 - 依存する Issue は Sub-Issue でつなぐ（REQ → BD → DD → IMP）。親子以外の依存は「blocked by」と本文の `> 依存: #番号` で表す（`references/github-ops.md`）。
 - 作業は `feature/<タスクID>-<短い英語名>` ブランチで行う。main / develop に直接 commit・push しない。
-- テストより先に実装コードを書かない。
+- テストより先に実装コードを書かない。例外は、本番に入れない見本（`spike/<タスクID>-sample` のブランチ）だけ。
+- 設定 `checkpoints` があれば、人が見て OK を出すまで先を積み上げない：見本（設計の前）、骨組み（目標の最初の1機能）、実物（要件ごと）。着手とマージの前に `checkpoints.py gate <番号>` を通す（`references/checkpoints.md`）。
 - コミットは `<type>(<タスクID>): <内容>`。タスクIDは `T-<Issue番号4桁>`（旧方式のリポジトリでは `R1-0012` / `BL-0012`。`.testfirst-waterfall.json` の `task_id_style` で分かる）。
 - Milestone は「目標」（例:「設計を完了させる」）。`number` 方式ではタスクIDに影響しないので、目標に合わせて付け替えてよい。旧方式（`milestone`）では、着手後と完了後に付け替えない。
 - ラベル `blocked-by-upstream`（上流待ち）の Issue には着手しない。`start` が上流のゲートを確かめてからラベルを外す。
@@ -40,7 +41,7 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 
 | フェーズ | 成果物 | 先に書くテスト | ゲート |
 |---|---|---|---|
-| REQ 要件定義 | `docs/requirements/*.md` | 受入テスト `tests/acceptance/`（pending） | 全要件に受入テストがある |
+| REQ 要件定義 | `docs/requirements/*.md`、見本 | 受入テスト `tests/acceptance/`（pending） | 全要件に受入テストがある。見本に人の OK がある（`checkpoints`） |
 | BD 基本設計 | `docs/design/basic/*.md`、IFスタブ | 結合テスト `tests/integration/`（pending） | IFごとに結合テスト、スタブがビルドできる |
 | DD 詳細設計 | `docs/design/detail/*.md` | テストリスト（チェックリスト） | テストリストがレビュー済み（`review` の設定による） |
 | IMP 実装 | コード、単体テスト | ― | CI Green、pending の印を外した、テストリスト完了 |
@@ -87,10 +88,12 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 - `references/github-ops.md`：Issue・Sub-Issue・Milestone・PR の `gh` コマンド集
 - `references/writing.md`：Issue・PR・コメント・まとめレビューの書き方。**書く前に読む**
 - `references/asking.md`：人への質問と承認の求め方。**聞く前に読む**
+- `references/checkpoints.md`：人が見て確かめる確認点（見本・骨組み・実物）の作り方、見せ方、答えの反映
 - `references/pending-tests.md`：言語ごとの pending テストの書き方と検査方法
 - `references/review.md`：レビューのゲート（`approve` / `self`）の満たし方と確認方法、まとめレビュー、チームのレビュー（レビュアー → リーダーの承認）
 - `scripts/milestone_scan.py`：Issue と Milestone の点検（`scan`）、Milestone の範囲の点検（`scope <Milestone>`：範囲の重複）、分け直しの検査（`split-check <番号>`：REQ / BD / DD のゲート）、Milestone の次に着手する Issue の判定（`next <Milestone> [--team <チーム>] [--member <メンバー>]`）。読み取り専用
 - `scripts/team.py`：エージェントのチームの定義（`.testfirst-waterfall/teams/<名前>.json`）の検査と表示（`validate`・`show`）、メンバーへの指示書（`brief`）、割り当て（`assign`・`resolve`）、Issue と PR の予約（`claim`・`release`）、レビューと承認の記録と判定（`verdict`・`approvals`）、メンバーごとの受け持ち（`queue`）
+- `scripts/checkpoints.py`：確認点の判定（`gate <番号>`：止まる理由があれば exit 1）。読み取り専用
 - `scripts/decisions.py`：人の判断の一覧（`collect`：反映を待つ・答え待ち・まだ聞いていない候補）、Issue のコメントでの問い（`ask`）と反映の記録（`applied`）
 
 ## 6. 関連コマンド

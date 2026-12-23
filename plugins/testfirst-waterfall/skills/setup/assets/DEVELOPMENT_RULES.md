@@ -138,10 +138,19 @@ tests/
 
 - Open な Milestone ごと（と Backlog）に、Issue の依存関係を Mermaid の図で描く。GitHub 上ではそのまま図として表示される。
 - 実線 `A --> B`：B は A の Sub-Issue。点線 `A -.-> B`：B は A の完了待ち。
-- 親子以外の依存は、B に A を「blocked by」として登録し（Issue の画面の Relationships、または API）、B の本文の冒頭に `> 依存: #A` と書く。図はどちらも読む。
+- 親子以外の依存は、B に A を「blocked by」として登録し（Issue の画面の Relationships、または API）、B の本文の末尾に `> 依存: #A` と書く。図はどちらも読む。
 - ノードの色：緑＝完了、黄＝作業中、灰の破線＝待ち（上流待ち、または親か依存先が未完了）、青＝着手できる、白の点線＝別の Milestone の Issue。
 - 依存が循環していると、図の前に「循環している依存」として一覧が出る。見つけたら親子か依存を見直す。
 - ラベル・担当・本文の編集と、Sub-Issue・「blocked by」の付け外しだけでは再生成されない（編集のたびに起動して、PR の CI と runner を取り合わないため）。次の Issue のクローズ（PR のマージを含む）か、1時間ごとの定期実行で反映される。
+
+### 1.5.2 ボード（GitHub Projects）
+
+`.testfirst-waterfall.json` の `project` を設定すると、Issue の状態を GitHub Projects のボードに写す（`scripts/sync_project.py`）。
+
+- 状態は「人の対応待ち／着手できる／作業中／確認中／待ち／完了」。Issue のラベル・担当・依存・PR から決まる。**人がまず見るのは「人の対応待ち」**。
+- 正は Issue。ボードで状態を動かしても、次の同期で戻る。
+- 用意：`gh auth refresh -h github.com -s project` で権限を足し、`python3 scripts/sync_project.py init --title "<名前>"`（既存のボードなら `--number <番号>`）。
+- 起票・着手・PR・マージのたびに、AI が手元で写す。Actions でも1時間ごとに写すなら、`project` と `repo` の権限のトークンを secret `PROJECT_TOKEN` に入れる。
 
 ### 1.6 自動生成の仕組み
 
@@ -286,25 +295,16 @@ release ブランチの CI では、pending の印が残っていないかを確
 | hotfix | `hotfix/T-0031-<短い英語名>`（`main` から切り、`main` と `develop` の両方へ PR で取り込む） |
 | コミット | `<type>(T-0018): <内容>`。type は `test` / `feat` / `refactor` / `docs` / `chore` / `fix` |
 
-### 3.4 Issue テンプレート（`.github/ISSUE_TEMPLATE/imp.md` の例）
+### 3.4 Issue と PR の書き方
 
-```markdown
-## 対応する設計
-- 詳細設計: docs/design/detail/<module>.md
-- 親 Issue: #
+テンプレートは `.github/ISSUE_TEMPLATE/`（工程ごと）と `.github/PULL_REQUEST_TEMPLATE.md`。
 
-## テストリスト
-- [ ]
-
-## 外側のテスト（pending を外す対象）
-- tests/acceptance/...
-- tests/integration/...
-
-## 完了条件
-- [ ] CI Green
-- [ ] pending の印を外した
-- [ ] PR 本文に Closes #<この Issue> を書いた
-```
+- 読むのは、経緯を知らない人。先頭の「概要」に、何がどう変わるかとその理由を1〜2文で書く。
+- タイトルは「何を、どうする」を40字くらいまでで。工程名・略号・測定値を詰め込まない（例：×「AUTH-3 の対応（v2、5×15 分）」→ ○「ログインに5回失敗したら15分ロックする」）。
+- 略号と番号には、何のことかを添える（例：「パスワードの照合（#12）」）。
+- PR は「概要 → 見てほしいところ → 変わること → 確かめたこと → 仮定」の順。ゲートの確認結果は最後にたたむ。
+- Issue の `> 規模: 小`・`> 依存: #15` の行は、本文の末尾に書く（スクリプトが読む）。
+- 人への問いは、状況・選択肢（結果と代償）・推奨をそろえ、選ぶだけで答えられる形にする。
 
 ### 3.5 マージ方法
 
@@ -346,7 +346,7 @@ GitHub では自分が作った PR を自分で Approve できないため、体
 - AI が行わない作業（実データの投入、人による調査・確認、外部への依頼）は、ラベル `ops` の Issue にする（工程ラベルなし。テンプレート `ops.md`）。
 - 人が決めないと先へ進めない問いは、ラベル `decision` の Issue にする（テンプレート `decision.md`）。止まる Issue の「blocked by」に登録し、決まったら結論を書いて閉じる。閉じると下流が進む。
 - AI（`start`・`achieve`）は、この2種類には着手しない。
-- 判断が要るもの（`decision` の Issue、まとめレビューの仮定、範囲の重複）は、`/testfirst-waterfall:makedecision` が集めて、対応する Issue のコメントに問い（選択肢・影響・推奨）としてまとめる。人はそのコメントのあとに `決定: A`（項目が複数なら `決定 1: A`、`決定 2: B`）と書いて答える。`decision` の Issue は、本文の「結論」に書いて閉じてもよい。
+- 判断が要るもの（`decision` の Issue、まとめレビューの仮定、範囲の重複）は、`/testfirst-waterfall:makedecision` が集めて、対応する Issue のコメントに問い（選択肢・影響・推奨）としてまとめる。人はそのコメントのあとに `決定: A`（項目が複数なら `決定 1: A`、`決定 2: B`。全部おすすめでよければ `決定: すべて推奨どおり`）と書いて答える。`decision` の Issue は、本文の「結論」に書いて閉じてもよい。
 - 答えは同じスキル（`achieve` も実行のたびに）が反映する：`decision` の Issue に結論を書いて閉じる、止まっていた Issue にコメントと「前提となる判断」を書く、Milestone の説明を直す、付け替える、直す Issue を起票する。成果物は直接書き換えず、Issue → PR で直す。反映した内容は、問いの Issue のコメントに記録される。
 
 **目標の完了条件**

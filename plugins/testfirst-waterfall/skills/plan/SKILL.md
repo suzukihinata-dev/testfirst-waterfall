@@ -9,7 +9,7 @@ description: >
   deadline, and files Issues after approval.
 argument-hint: "<Milestone 名・番号・URL> [--auto] [--assign <チーム>]（--auto で計画の承認を省略して起票。--assign でチームに任せる）"
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # Milestone からのタスク分解
@@ -78,7 +78,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 - 上流待ちの Issue は、ラベル `blocked-by-upstream` を付け、本文に「上流（#<親>）の完了後に内容を確定する」と書き、空欄には「（上流完了後に確定）」と書く。これが仮 Issue の印になり、親の finish の分け直しの検査と、TASK.md の「分け直し待ち」に使われる。仮 Issue は**親1件につき1件の骨組み**で、親の成果物ができたら分け直す前提のもの（実際の単位の数とは限らない）。
 - 範囲に実装が含まれる目標でも、仮 Issue は詳細設計まで。手順2の点検で「規則に反する実装の仮 Issue」（`milestone_scan.py scan`）が見つかったら、`not planned` で閉じる案を出す。
 - Milestone の「含まない」に当たるものは作らない。
-- **規模は必ず書く。** 本文の冒頭の `> 規模: 小／中／大` を省かない（完了見込みと期限のチェックに使う。目安：小＝半日、中＝1日、大＝2日）。
+- **規模は必ず書く。** 本文の末尾の `> 規模: 小／中／大` を省かない（完了見込みと期限のチェックに使う。目安：小＝半日、中＝1日、大＝2日）。
 - **重複の判定は、リポジトリの全 Issue を相手に行う。** ほかの目標や Milestone なしにある Issue、完了済みの Issue（手順2の「ほかの目標で完了済み」）と同じ内容のものは作らない。「範囲の重複（要判断）」の Issue と同じ内容のものも、(c) で決まるまで作らない。
 - BD / DD を作るときの親は、(b)・(c) で付け替えたあとの REQ / BD を使う（親が「残す」になった REQ の子は、この目標には作らない）。
 
@@ -110,17 +110,18 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 
 | # | 層 | タイトル案 | 状態（通常／上流待ち） | 親 | 根拠（Milestone の記述／設計書の節） | 規模 | 依存 |
 - あわせて、付け替えの案、期限のチェックの結果、起票しないもの（範囲外、IMP の先送り）を示す。
-- `--auto` がなければ、ここで承認を待つ。修正の指示があれば計画を直して示し直す。
+- 表の前に、要点を2〜3行で書く（何件作るか、期限に間に合うか、決めてほしいこと）。表のタイトル案と根拠は、番号や略号だけにしない。
+- `--auto` がなければ、ここで承認を待つ（聞き方は `skills/workflow/references/asking.md`）。修正の指示があれば計画を直して示し直す。
 
 ### 6. 起票する（承認後）
 - `/testfirst-waterfall:new-task` と同じ手順で起票する（テンプレート、ラベル `phase:*`、Milestone、親への Sub-Issue 接続）。親から順に起票し、子を親につなぐ。
 - 追加で、ラベル `planned` を付ける。上流待ちの Issue には `blocked-by-upstream` も付ける。なければ先に作る。
-- **ラベル・Milestone・本文（下の冒頭の行を含む）は、1件につき `gh issue create` の1回で付ける。** 起票のあとでラベルや本文を足すと、そのたびに Issue のイベントが起きる。チームのラベル `team:<チーム>` を付けるときも、起票の1回に入れる。
+- **ラベル・Milestone・本文（下の末尾の行を含む）は、1件につき `gh issue create` の1回で付ける。** 起票のあとでラベルや本文を足すと、そのたびに Issue のイベントが起きる。チームのラベル `team:<チーム>` を付けるときも、起票の1回に入れる。
   ```bash
   gh label create planned --color 888780 --description "plan で起票" --force
   gh label create blocked-by-upstream --color D3D1C7 --description "上流の完了待ち（着手不可）" --force
   ```
-- 本文の冒頭に次を書く。
+- タイトルと本文は `skills/workflow/references/writing.md` に従い、先頭を「概要」にする。本文の末尾の区切り線（`---`）の下に、次を書く（テンプレートの同じ行は置き換える）。
   ```markdown
   > 起票元: /testfirst-waterfall:plan（<Milestone 名>）
   > 根拠: <Milestone の記述、または設計書のパスと節>
@@ -134,6 +135,7 @@ gh api "repos/{owner}/{repo}/milestones/<番号>" --jq '{title, description, due
 - `--assign <チーム>` があれば、`python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/team.py" assign <チーム> --milestone "<Milestone>"` で Milestone の説明の「チーム」に記録する（先に `team.py validate <チーム>`。ほかのチームが書かれていれば、計画の承認と一緒に上書きの可否を確かめる）。対象の工程のうち受け持つ役割がない工程があれば、計画に書く（リーダーが自分で進める）。
 
 ### 7. 報告する
+- ボードを使っていれば、先に写す：`python3 scripts/sync_project.py sync --if-configured`
 - 起票した Issue（番号、タスクID、層、状態、親）と、付け替えた Issue。
 - 期限のチェックの結果（見積もり、使える量、超過の有無）。
 - 次に着手すべき Issue（上流待ちでないもののうち、上流の工程を優先）と、`/testfirst-waterfall:start <番号>`。チームを割り当てたなら、`/testfirst-waterfall:achieve <Milestone>` でチームが並列に進めること。

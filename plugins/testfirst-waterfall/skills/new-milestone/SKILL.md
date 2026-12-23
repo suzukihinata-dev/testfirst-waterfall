@@ -9,7 +9,7 @@ description: >
   description after approval, and hands over to plan / achieve.
 argument-hint: "[目標の名前] [--due YYYY-MM-DD]"
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # 新しい Milestone（目標）を作る
@@ -41,7 +41,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/milestone_scan.py" scan
   - Closed：開き直すか、別の名前（例：「<名前> 2」「<名前>（改修）」）にするかを質問する。開き直すのはユーザーが選んだときだけ。
 
 ### 3. 中身を聞き取る
-引数と会話から分かる項目を先に埋め、足りない項目だけをまとめて1回で質問する。
+引数と会話から分かる項目を先に埋め、足りない項目だけをまとめて1回で質問する。項目名だけを並べて埋めてもらうのではなく、分かっていることから案を作り、選ぶか直すだけで済むように聞く（`skills/workflow/references/asking.md`）。空欄でよい項目は、案が出せなければ聞かない。
 
 | 項目 | 書き方 | 未定のとき |
 |---|---|---|

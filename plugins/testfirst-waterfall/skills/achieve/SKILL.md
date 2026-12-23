@@ -11,7 +11,7 @@ description: >
   member agents, reviewer approval and leader approval; with --as <member> it runs as one member.
 argument-hint: "<Milestone 番号・名前・URL> [--assign <チーム>] [--as <メンバー>] [--review-each] [--max <件数>]"
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # Milestone（目標）を完了させる（自律実行）
@@ -48,6 +48,7 @@ metadata:
 ### 1. 目標を確かめる
 1. `.testfirst-waterfall.json` と `test_command` があることを確かめる（なければ `/testfirst-waterfall:setup` を提案して止まる）。
 2. **答えの出た判断を先に反映する。** `python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/decisions.py" collect --milestone "<Milestone>" --no-overlaps` の「反映を待つ判断」を、`makedecision` の手順3で反映する（この Milestone の範囲の変更は承認なしでよい。開発のルールの変更とほかの Milestone の説明の変更はユーザーに回す）。「返信はあるが『決定』の行がない」と、解釈に迷う答えは反映せず、報告に回す。
+   - まとめレビューの Issue に、人が書いた修正の依頼（印のないコメントで、まだ一覧に番号が書き添えられていないもの）があれば、`change-request` の Issue（同じ Milestone）を起票し、その番号を一覧の該当する PR の項目に書き添える。何を直すかが読み取れないものは、起票せずに報告で確かめる。
 3. `milestone_scan.py next "<Milestone>"` を実行する。
 4. 「対象の工程」：
    - 説明に書かれていれば、それに従う。
@@ -100,7 +101,8 @@ metadata:
       git fetch origin develop
       ```
    5. ブランチ保護（Approve が必須など）でマージできない場合は、保護を迂回せず（`--admin` は使わない）止まり、ブランチ保護の設定（Approve を必須にしない）を案内する。
-8. `--max` に達したら手順5へ。そうでなければ1へ戻る。
+8. ボードを使っていれば写す：`python3 scripts/sync_project.py sync --if-configured`（Issue を1件終えるごとに1回。失敗しても止めない）。
+9. `--max` に達したら手順5へ。そうでなければ1へ戻る。
 
 ### 4. まとめレビューの記録
 `workflow` スキルの `references/review.md` の「まとめレビュー」に従う。
@@ -160,6 +162,8 @@ metadata:
 - **止まる条件**：残りが人の作業・人の判断・まとめレビューだけになった、範囲が決められない（手順1の4）、ブランチ保護でマージできない、CI を2回直しても通らない Issue しか残らない、ほかの人の担当や外部の待ちしか残らない、`--max` に達した。いずれも、何を待っているかを示して終わる。再実行すると続きから進む。
 
 ### 6. 報告する
+先頭に3行で、どこまで進んだか、あなたにしてほしいこと（決めること・行うこと・確認すること。なければ「なし」）、次に何が起きるかを書く。詳細はそのあとに続ける。Issue や PR は、番号だけでなく内容の言葉で呼ぶ（`workflow` スキルの `references/writing.md`）。
+- ボードを使っていれば、報告の前に写す：`python3 scripts/sync_project.py sync --if-configured`。失敗したら、エラーを報告に含める。
 - 進捗（完了 / 全体）、期限と残りの見積もり（間に合わない見込みなら警告）。
 - この実行でマージした PR（Issue、タスクID、工程）と、止めた Issue とその理由。チームのときは、担当とレビュアーのメンバー、承認の方式（`team-approved` か `review-deferred` か）、作業中のメンバーと予約。
 - 記録した仮定と、起票した人の判断（`decision`）・人の作業（`ops`）。まとめレビューの Issue の URL と、残っている確認の件数。

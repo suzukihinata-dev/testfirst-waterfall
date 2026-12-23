@@ -16,7 +16,10 @@ GitHub は gh CLI で読み書きする（リポジトリ内で実行する）�
 
   共通オプション: --json（機械向けの出力）
 
+  ask の本文の形は references/asking.md の「Issue のコメントで聞くとき」。形が違えば書き込まない。
+
 答え方（人）：問いのコメントのあとに、`決定: A`、項目が複数なら `決定 1: A` `決定 2: B` の行を書く。
+`決定: すべて推奨どおり` は、個別の答えのない項目すべての答えになる。
 decision の Issue では、本文の「## 結論」に書いて閉じてもよい。
 """
 from __future__ import annotations
@@ -35,6 +38,10 @@ KINDS = ("decision", "assumption", "overlap", "other")
 MARK_RE = re.compile(r"<!--\s*testfirst-decision:(ask|applied)\s+([^>]*?)\s*-->")
 ANY_MARK_RE = re.compile(r"<!--\s*testfirst-")
 ANSWER_RE = re.compile(r"^[ \t>]*(?:\*\*)?決定[ \t]*(\d+)?[ \t]*(?:\*\*)?[ \t]*[:：][ \t]*(.*?)[ \t]*$", re.M)
+ALL_RECOMMENDED_RE = re.compile(r"^(?:すべて|全て|全部)?[ \t、]*(?:推奨|おすすめ)(?:どおり|通り|のとおり|の通り)?(?:で(?:よい|いい|お願いします)?)?[。.]?$")
+ITEM_RE = re.compile(r"^###\s*(\d+)[.．]\s*(.*)$", re.M)
+OPTION_RE = re.compile(r"^\s*[-*]\s*(?:\*\*)?([A-Z])(?![A-Za-z0-9])(.*)$", re.M)
+FOOTER_RE = re.compile(r"\n---[ \t]*\n(?:[ \t]*(?:>[^\n]*)?(?:\n|\Z))+\Z")   # 末尾の「> 規模:」などの行
 SECTION_RE = re.compile(r"^##\s*(.+?)\s*$", re.M)
 ISSUE_REF_RE = re.compile(r"#(\d+)")
 BATCH_ITEM_RE = re.compile(r"^\s*-\s*\[( |x|X)\]\s*PR\s*#(\d+)\s*(.*)$")
@@ -52,6 +59,7 @@ def _cmd(name: str) -> str:
 def sections(body: str | None) -> dict[str, str]:
     """`## 見出し` ごとの中身（HTML コメントを除き、前後の空白を落とす）。"""
     body = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    body = FOOTER_RE.sub("\n", body)
     out, heads = {}, list(SECTION_RE.finditer(body))
     for k, m in enumerate(heads):
         end = heads[k + 1].start() if k + 1 < len(heads) else len(body)
@@ -104,9 +112,17 @@ def answers_in(text: str) -> dict[str, str]:
     """`決定: A` / `決定 2: B` の行。番号のない行は "1"。同じ番号は後の行が勝つ。"""
     out = {}
     for num, ans in ANSWER_RE.findall(text or ""):
-        if ans:
+        if ans and (num or not ALL_RECOMMENDED_RE.match(ans)):   # 「すべて推奨どおり」は fill_recommended が広げる
             out[num or "1"] = ans
     return out
+
+
+def fill_recommended(text: str, answers: dict[str, str], items: int) -> dict[str, str]:
+    """番号のない `決定: すべて推奨どおり` を、個別の答えのない項目に広げる。"""
+    for num, ans in ANSWER_RE.findall(text or ""):
+        if not num and ALL_RECOMMENDED_RE.match(ans):
+            return {**{str(k): "推奨どおり" for k in range(1, items + 1)}, **answers}
+    return answers
 
 
 def asks_of(issue: dict) -> list[dict]:
@@ -119,10 +135,11 @@ def asks_of(issue: dict) -> list[dict]:
     for k, a in enumerate(asks):
         end = asks[k + 1]["pos"] if k + 1 < len(asks) else len(comments)
         replies = [c for c in comments[a["pos"] + 1:end] if not ANY_MARK_RE.search(c.get("body") or "")]
+        items = int(a.get("items") or 1)
         answers: dict[str, str] = {}
         for c in replies:
             answers.update(answers_in(c.get("body") or ""))
-        items = int(a.get("items") or 1)
+        answers = fill_recommended("\n".join(c.get("body") or "" for c in replies), answers, items)
         if a.get("key") in applied:
             state = "applied"
         elif answers and len(answers) >= items:
@@ -230,6 +247,29 @@ def overlap_choices(o: dict) -> list[str]:
 
 # ---------- 書き込む本文 ----------
 
+def ask_problems(body: str, items: int) -> list[str]:
+    """問いの本文が、読むだけで選べる形か（references/asking.md）。足りない点を返す。"""
+    text = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+    heads = list(ITEM_RE.finditer(text))
+    out = []
+    if [int(m.group(1)) for m in heads] != list(range(1, items + 1)):
+        out.append(f"見出し「### 1. <問い>」を、--items の数（{items}）だけ1から順に書いてください（今は {len(heads)} 件）。")
+    for k, m in enumerate(heads):
+        part = text[m.end():heads[k + 1].start() if k + 1 < len(heads) else len(text)]
+        options = OPTION_RE.findall(part)
+        first = OPTION_RE.search(part)
+        n = m.group(1)
+        if not m.group(2).strip():
+            out.append(f"{n}: 問いの文がありません。")
+        if len(options) < 2:
+            out.append(f"{n}: 選択肢を「- **A（推奨）：…**」「- **B：…**」の形で2つ以上書いてください。")
+        elif sum("推奨" in rest for _, rest in options) != 1:
+            out.append(f"{n}: 選択肢のうち1つだけに「（推奨）」を付けてください。")
+        if not part[:first.start() if first else None].strip():
+            out.append(f"{n}: 選択肢の前に、なぜ決める必要があるかを1〜3文で書いてください。")
+    return out
+
+
 def ask_body(key: str, kind: str, items: int, body: str, prs: list[int] | None = None,
              issues: list[int] | None = None) -> str:
     attrs = f"key={key} kind={kind} items={items}"
@@ -237,12 +277,15 @@ def ask_body(key: str, kind: str, items: int, body: str, prs: list[int] | None =
         attrs += " prs=" + ",".join(map(str, prs))
     if issues:
         attrs += " issues=" + ",".join(map(str, issues))
-    how = ("`決定: A`" if items == 1 else
-           "項目ごとに `決定 1: A`、`決定 2: B`")
+    if items == 1:
+        how = "このコメントの下に、`決定: A` のように書いてください。"
+    else:
+        how = ("このコメントの下に書いてください。\n"
+               "- 全部おすすめでよければ、1行だけ：`決定: すべて推奨どおり`\n"
+               "- 項目ごとに選ぶなら：`決定 1: A`、`決定 2: B`（書かない項目があると、答え待ちのままになります）")
     return (f"<!-- testfirst-decision:ask {attrs} -->\n{body.rstrip()}\n\n---\n"
-            f"**答え方**：このコメントのあとに、{how} のように書いてください（選択肢にない答えや、条件・理由も"
-            f"同じ行か次の行に書けます）。答えたら `{_cmd('makedecision')}` が、止まっている Issue・Milestone・"
-            "設計書などへ反映し、反映した内容をここに書きます。")
+            f"**答え方**：{how}\n\n選択肢にない答えや条件も、同じ行に書けます。"
+            f"答えたあとに `{_cmd('makedecision')}` を実行すると、関係する Issue などへ反映します。\n")
 
 
 def next_key(issue_number: int, comments: list[dict]) -> str:
@@ -397,6 +440,10 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "ask":
             if a.items < 1:
                 raise ValueError("--items は 1 以上にしてください。")
+            problems = ask_problems(body, a.items)
+            if problems:
+                raise ValueError("問いの形を直してください（references/asking.md）。書き込んでいません。\n- "
+                                 + "\n- ".join(problems))
             key = next_key(a.number, issue_comments(repo, a.number))
             c = post_comment(repo, a.number, ask_body(key, a.kind, a.items, body, _ints(a.prs), _ints(a.issues)))
             r = {"issue": a.number, "key": key, "url": c.get("html_url")}

@@ -8,7 +8,7 @@ description: >
   for the agent team's review instead of merging.
 argument-hint: "[Issue番号] [--as <メンバー>]（番号を省略するとブランチ名から判定）"
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # 完了（ゲートの確認と PR 作成）
@@ -29,14 +29,15 @@ metadata:
 3. 満たしていない項目があれば、PR を作らずに一覧で報告し、続けて直すかユーザーに聞く。
 4. すべて満たしていれば、push して PR を作る（`references/github-ops.md` の「Pull Request」）。
    - base：通常は `develop`。ST の修正は `release/<バージョン>`。
-   - タイトル：`<type>(<タスクID>): <内容>`
-   - 本文：`Closes #<番号>`、変更内容、ゲートの確認結果。まとめた PR は、子の Issue も `Closes #<子の番号>` で閉じ、ゲートの確認結果を工程ごとに書く（タイトルとブランチは親のタスクID）
+   - タイトル：`<type>(<タスクID>): <内容>`（内容は「何がどうなるか」を40字くらいまでで。実験番号や数値を詰め込まない）
+   - 本文：`.github/PULL_REQUEST_TEMPLATE.md` の形で、`skills/workflow/references/writing.md` に従って書く。1行目に `Closes #<番号>`、続けて概要・見てほしいところ・変わること・確かめたこと。ゲートの確認結果は最後にたたむ。**出す前に、タイトルと「概要」だけで、経緯を知らない人に通じるかを読み直す。** まとめた PR は、子の Issue も `Closes #<子の番号>` で閉じ、ゲートの確認結果を工程ごとに書く（タイトルとブランチは親のタスクID）
    - `--as <メンバー>`（チームのメンバー）のとき：本文の2行目に `> チーム: <チーム> / 担当: <メンバー>` を入れ（承認の判定がこの行で作者を見分ける）、ラベル `team-review` を付ける（`gh pr create ... --label team-review`）。置いた仮定は `## 仮定（まとめレビューで確認）` に書く。
 5. `achieve` の自律実行の中で呼ばれた場合と、`--as` のときは、このステップを行わない（`--as` のレビューはチームのレビュアーが行う）（レビューはまとめレビューに記録する。`references/review.md` の「まとめレビュー」）。それ以外で、DD の PR で `review` が `self` の場合は、`workflow` スキルの `references/review.md` のセルフレビューのコメントを PR に投稿する。チェックは付けず、ユーザーに確認とチェックを頼む。`approve` の場合は、他のメンバーにレビューを依頼するよう伝える。
+   - PR を作ったら、ボードを使っていれば写す：`python3 scripts/sync_project.py sync --if-configured`（`achieve` の中と `--as` のときは、まとめて写すので行わない）。
 6. CI の結果を待つ：`gh pr checks <PR番号> --watch`
    - `achieve` の自律実行の中では待たない。PR の番号を返して、`achieve` に戻る（`achieve` の手順3の2で、ほかの作業のあいだに確かめる）。
    - 上流（要件・基本設計・詳細設計）の PR で、変えたのが `docs/` とテストのファイルだけなら、CI は変わったテストだけを流す（全テストは手元のゲートで確かめている）。スタブやコードを含む PR は、CI でも全テストを流す。
    - 手元のゲートでは通ったのに CI で落ちた場合は、まず実行環境の違い（言語の版、OS、環境変数、DB の有無）を疑う。CI のログで原因を確かめ、コードを直すか、版の違いなら `setup` の更新モード（§2 の4）を提案する。
    - チェックが1つもない場合は「CI Green」を満たしたと書かず、Test ワークフローがないことを報告し、`/testfirst-waterfall:setup` の更新モードを提案する。
    - 失敗した場合は、ログ（`gh run view <run-id> --log-failed`）を読んで原因を報告し、直すかユーザーに聞く。
-7. PR の URL と CI の結果を報告する。マージは人のレビュー後に行う。自分ではマージしない。`--as` のときは、リーダーへの報告として、PR 番号・ゲートの確認結果・仮定・起票した Issue を最後に書いて終える（マージはリーダーが、レビュアーとリーダーの承認のあとに行う）。例外は、ユーザーに明示的に頼まれた場合と、`/testfirst-waterfall:achieve` の自律実行（Milestone の指定がその範囲のマージの許可。CI が Green のときだけ、ラベル `review-deferred` を付けて merge commit でマージする。develop の必須チェックに `test` と `link`（設定 `ci_single_job` が `true` なら `test`）があるなら、自動マージ `gh pr merge --auto --merge` を予約してよい）。
+7. 報告する：何が変わったかを1文、見てほしいところ、PR の URL、CI の結果の順に書く。マージは人のレビュー後に行う。自分ではマージしない。`--as` のときは、リーダーへの報告として、PR 番号・ゲートの確認結果・仮定・起票した Issue を最後に書いて終える（マージはリーダーが、レビュアーとリーダーの承認のあとに行う）。例外は、ユーザーに明示的に頼まれた場合と、`/testfirst-waterfall:achieve` の自律実行（Milestone の指定がその範囲のマージの許可。CI が Green のときだけ、ラベル `review-deferred` を付けて merge commit でマージする。develop の必須チェックに `test` と `link`（設定 `ci_single_job` が `true` なら `test`）があるなら、自動マージ `gh pr merge --auto --merge` を予約してよい）。

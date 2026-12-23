@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # リポジトリへの導入・更新
@@ -52,7 +52,7 @@ metadata:
    - 「版を上げずにタグを打った」と出たら、その版でよいかを確かめる。
    - 以降は、ここで決まった版（`ref`）を `--ref` に渡す（途中で新しいタグが出ても版がずれないように）。
 5. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
-6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）、CI の runner と形（`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds`）を決める（§2、§2b、§2c、§2d）。
+6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）、CI の runner と形（`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds`）、ボード（`project`）を決める（§2、§2b、§2c、§2d、§2e）。聞き方は `skills/workflow/references/asking.md`：調べて分かる値は案として示し、設定のキーの名前ではなく、選ぶと何が変わるかで聞く。
 7. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
    - GitHub に作るもの：ラベル15種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
    - 取り込む正本の版（リポジトリ、タグ、コミット）
@@ -108,6 +108,17 @@ CI の待ちは、runner の台数で大きく変わる。GitHub のホストの
 6. `pr_test_budget_seconds`：PR で流すテストの時間の予算（秒）。超えると CI が警告し、重いテストに印 `slow` を付ける合図にする（`workflow` スキルの `references/phases.md` の「重いテスト」）。分からなければ `null`（警告しない）。目安は、今の PR のテストの時間の1.5倍。
 7. `ci_runners` と `ci_minutes` は、`plan` の期限のチェックと `achieve` の CI の見込み（`milestone_scan.py next`）、チームの `max_parallel` の警告（`team.py validate`）に使う。
 
+## 2e. ボード（GitHub Projects）を使うかを決める（`project`）
+1. ユーザーに聞く：Issue の進み具合を GitHub Projects のボードでも見るか（新しく作る／既存のボードにつなぐ／使わない）。使わないなら `project` は `null` のまま。
+2. 使うなら、権限を確かめる：`gh auth status` の Token scopes に `project` があるか。なければ、ユーザーに `gh auth refresh -h github.com -s project` を実行してもらう（ブラウザでの許可が要る）。
+3. ボードは、§4 でファイルを置いたあとに用意する。`project` は `init` が書く。
+   ```bash
+   python3 scripts/sync_project.py init --title "<ボードの名前>"      # 既存のボードなら --number <番号> [--owner <持ち主>]
+   python3 scripts/sync_project.py sync --dry-run                      # 載る件数を見せてから、--dry-run を外して写す
+   ```
+   - 既に使われているボードの Status は書き換えず、項目「進み具合」を足す。
+   - Actions でも1時間ごとに写したいときだけ、`project` と `repo` の権限のトークンを、ユーザーに secret `PROJECT_TOKEN` として登録してもらう（`gh secret set PROJECT_TOKEN`。AI はトークンの値を受け取らない）。なくても、スキルの実行のたびに手元から写る。
+
 ## 3. GitHub 側の準備（承認後）
 1. ラベルを作る（`skills/workflow/references/github-ops.md` の「ラベル」）。
 2. 目標が決まっていれば Milestone を作る（既にあれば使う。導入後に目標を足すときは `/testfirst-waterfall:new-milestone`）。説明には `skills/plan/assets/milestone-template.md` を入れ、目的・対象の工程・スコープ・完了条件をユーザーに聞いて埋める（分からなければ空欄のままでよい。`plan` の実行時に聞く）。期限があれば `due_on` に入れる。
@@ -139,6 +150,7 @@ CI の待ちは、runner の台数で大きく変わる。GitHub のホストの
 | `testfirst-waterfall.json` | `.testfirst-waterfall.json`（置いたあと、`test_command`・`review`・`agents` と §2d の値にする。`upstream` は消さない） |
 | `scripts/gen_tasks.py` | `scripts/gen_tasks.py` |
 | `scripts/tests/test_gen_tasks.py` | `scripts/tests/test_gen_tasks.py` |
+| `scripts/sync_project.py`、`scripts/tests/test_sync_project.py` | 同じ場所 |
 | `scripts/check_pr_link.py` | `scripts/check_pr_link.py` |
 | `scripts/tests/test_check_pr_link.py` | `scripts/tests/test_check_pr_link.py` |
 | `.github/workflows/link-check.yml` | `.github/workflows/link-check.yml` |
@@ -146,6 +158,7 @@ CI の待ちは、runner の台数で大きく変わる。GitHub のホストの
 | `.github/workflows/guard-generated-docs.yml` | `.github/workflows/guard-generated-docs.yml` |
 | `.github/workflows/test.yml` | `.github/workflows/test.yml`（置いたあと、`setup: begin`〜`end`・`Run tests`・`Run PR tests`・`Run changed tests` を §2 の結果で書き換える。`references/ci-setup.md`） |
 | `.github/ISSUE_TEMPLATE/*.md` | `.github/ISSUE_TEMPLATE/` |
+| `.github/PULL_REQUEST_TEMPLATE.md` | `.github/PULL_REQUEST_TEMPLATE.md` |
 | `claude-md-section.md` | `CLAUDE.md` の末尾に追記（`testfirst-waterfall:begin` の印が既にあれば置き換え） |
 | `gitignore-section.txt` | `.gitignore` の末尾に追記（既にある行は足さない。ファイルがなければ作る） |
 | **Codex 用**（`agents` に `codex` があるとき）`codex/.codex/hooks.json` と `codex/.codex/hooks/` | `.codex/hooks.json`、`.codex/hooks/`（フック一式） |
@@ -163,9 +176,9 @@ CI の待ちは、runner の台数で大きく変わる。GitHub のホストの
 `git add -A` は使わず、追加・変更したファイルだけを指定する。
 ```bash
 git add DEVELOPMENT_RULES.md .testfirst-waterfall.json .gitignore CLAUDE.md scripts/gen_tasks.py scripts/tests/test_gen_tasks.py \
-  scripts/check_pr_link.py scripts/tests/test_check_pr_link.py \
+  scripts/check_pr_link.py scripts/tests/test_check_pr_link.py scripts/sync_project.py scripts/tests/test_sync_project.py \
   .github/workflows/sync-tasks.yml .github/workflows/guard-generated-docs.yml .github/workflows/test.yml \
-  .github/workflows/link-check.yml .github/ISSUE_TEMPLATE \
+  .github/workflows/link-check.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md \
   docs/requirements docs/design tests/acceptance tests/integration tests/unit
 # Codex 用も入れた場合は、さらに: git add .codex/hooks.json .codex/hooks .agents/skills AGENTS.md
 git status --porcelain     # 上の一覧以外のファイル（__pycache__ など）がステージされていないことを確認する
@@ -209,6 +222,7 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
    - self-hosted の runner で、ワークフローに手で入れた変更（作業場所を戻す手順、uv、venv の置き場所）は、0.13.0 から正本に入った。正本に置き換える案を出す（言語の準備を手で直していれば、`references/ci-setup.md` の Python の節と比べる）。
    - **ブランチ保護の必須チェック**：0.12.0 から、Test ワークフローのジョブは `test` だけになった（`tooling` と `no-pending` は `test` の中の step）。必須チェックに `tooling` や `no-pending` が残っていると、報告されないチェックを待って PR がマージできなくなる。更新の PR をマージする前に、必須チェックを `test`・`link` にするよう案内する（`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts` で確かめる。変えるのはユーザーの承認を得てから）。
    - 自動マージの設定（`gh repo view --json autoMergeAllowed`）が無効で、必須チェックがあるなら、有効にする案を出す。
+   - `project` がなければ §2e で決めて追加する（使わないなら `null`）。
    - `agents` がなければ §2c で決めて追加する。`codex` を含むなら、`status` / `apply` に `--codex` を付ける（Codex 用のファイルも比べる）。
    - ラベル `blocked-by-upstream`・`maintenance`・`review-batch`・`review-deferred`・`ops`・`decision`・`team-review`・`team-approved` がなければ作る。
    - `link-check.yml` を新しく入れる場合は、ブランチ保護の必須チェックに `link` を加えるよう案内する。

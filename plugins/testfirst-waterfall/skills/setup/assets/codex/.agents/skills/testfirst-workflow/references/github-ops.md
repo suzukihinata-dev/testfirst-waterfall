@@ -27,7 +27,7 @@ gh issue edit "$num" --body-file /tmp/body.md
 gh issue close "$num" --reason "not planned" --comment "理由: ..."
 ```
 
-- タイトルに `[IMP]` などの接頭辞は付けない（ラベルで表す）。
+- タイトルと本文の書き方は `writing.md`。タイトルに `[IMP]` などの接頭辞は付けない（ラベルで表す）。
 - 起票のあとで、ラベル・Milestone・担当・本文を1つずつ足さない。編集のたびに Issue のイベントが起き、Issue のイベントで Actions を起動するリポジトリでは、そのたびに runner を使う。決まっているものは起票の1回で付ける（担当は、すぐ着手するときだけ）。
 - タスクIDは `.testfirst-waterfall.json` の `task_id_style` で決まる。
   - `number`（推奨）：`T-<Issue番号4桁>`。Milestone を付け替えても変わらない。
@@ -53,7 +53,7 @@ gh api "repos/{owner}/{repo}/issues/$CHILD/parent" --jq .number
 
 ## 依存（blocked by）
 
-親子（Sub-Issue）以外で「A が終わらないと B に着手できない」ときは、B に A を「blocked by」として登録し、B の本文の冒頭にも `> 依存: #A` と書く。
+親子（Sub-Issue）以外で「A が終わらないと B に着手できない」ときは、B に A を「blocked by」として登録し、B の本文の末尾にも `> 依存: #A` と書く。
 両方とも依存関係の図（`docs/DEPENDENCIES.md`）に点線で描かれる。本文の行は、API が使えない環境での予備。
 API は Sub-Issue と同じく、待たれる側（A）の **id** を使う。
 
@@ -106,15 +106,8 @@ gh label create team-approved --color 2EA44F --description "レビュアーと�
 
 ```bash
 git push -u origin HEAD
-gh pr create --base develop --title "feat(T-0018): パスワード照合" --body "Closes #18
-
-## 変更内容
-- ...
-
-## ゲート
-- [x] 全テスト Green
-- [x] pending の印を外した
-- [x] テストリスト完了"
+# 本文は .github/PULL_REQUEST_TEMPLATE.md の形で書く（書き方は writing.md）。--body に直接書くと改行や記号が崩れやすい
+gh pr create --base develop --title "feat(T-0018): パスワードが合わないログインを断る" --body-file /tmp/pr.md
 
 gh pr checks --watch            # CI を待つ
 gh pr merge <番号> --merge      # squash しない
@@ -129,6 +122,30 @@ gh pr view <番号> --json state,mergedAt,autoMergeRequest   # あとで、マ�
 - 必須チェックがないリポジトリで `--auto` を使うと、CI を待たずにマージされることがある。必須チェックを確かめてから使う。
 
 - `Closes #番号` による自動クローズは、PR の base がデフォルトブランチのときだけ動く。デフォルトブランチが develop でない場合は、マージ後に `gh issue close` する。
+
+## ボード（GitHub Projects）
+
+設定 `project` があるリポジトリでは、Issue の状態を GitHub Projects のボードに写す。正は Issue で、写すのは一方向だけ。ボードの側で状態を動かしても、次の同期で Issue の状態に戻る。
+
+```bash
+python3 scripts/sync_project.py init --title "<ボードの名前>"          # 作って、このリポジトリにつなぐ（既存のボードなら --number <番号> [--owner <持ち主>]）
+python3 scripts/sync_project.py sync --dry-run                         # 変える内容を見る（書き込まない）
+python3 scripts/sync_project.py sync --if-configured                   # 写す（ボードの設定がなければ何もしない）
+```
+
+| 状態 | 意味 |
+|---|---|
+| 人の対応待ち | 人が決める（`decision`）・行う（`ops`）・確認する（まとめレビュー） |
+| 着手できる | 待つものがなく、担当もいない |
+| 作業中 | 担当がいる |
+| 確認中 | Issue を閉じる PR が Open で、CI かレビューを待っている |
+| 待ち | ほかの Issue か上流の工程を待っている（相手は「補足」に出る） |
+| 完了 | 閉じた |
+
+- 権限：gh のトークンに `project` が要る。なければスクリプトが直し方を出すので、ユーザーに `gh auth refresh -h github.com -s project` の実行を頼む（ブラウザでの許可が要るので、AI は代わりに行わない）。
+- いつ写すか：起票・着手・PR の作成・マージのあとに、スキルが手元で行う。Actions でも1時間ごとに写したいときは、`project` と `repo` の権限のトークンを、リポジトリの secret `PROJECT_TOKEN` に入れる（Actions の標準のトークンでは Projects を読み書きできない）。
+- 同期に失敗しても、作業は止めない。エラーを報告に書いて続ける。
+- 載せた直後の `--dry-run` は、同じ Issue をもう一度「追加」と出すことがある（GitHub の反映に数秒かかるため）。続けて写しても二重には載らない。
 
 ## TASK.md と依存関係の図の同期（自動）
 

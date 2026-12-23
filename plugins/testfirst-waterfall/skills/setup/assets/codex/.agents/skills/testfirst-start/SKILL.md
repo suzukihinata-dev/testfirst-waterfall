@@ -41,7 +41,7 @@ description: >
 5. `.testfirst-waterfall.json` の `test_command` を develop の状態で一度実行し、コマンドが動き、既存のテストが Green であることを確かめる。
    - コマンドが実行できない場合は、着手せずにユーザーに報告する（未設定なら Claude Code の `/testfirst-waterfall:setup` の更新モードを提案する）。
    - 既存のテストが Red の場合は、その状態をユーザーに報告し、続けるか確認する。
-6. 担当になる：`gh issue edit <番号> --add-assignee @me`
+6. 担当になる：`gh issue edit <番号> --add-assignee @me`。ボードを使っていれば写す：`python3 scripts/sync_project.py sync --if-configured`（`achieve` の中と `--as` のときは行わない）
 7. ブランチを切る。
    ```bash
    git fetch origin

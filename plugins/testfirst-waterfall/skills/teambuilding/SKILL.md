@@ -10,7 +10,7 @@ description: >
   --assign <team>.
 argument-hint: "[チーム名] [--preset standard|small|design|impl] [--edit]"
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # エージェントのチームを作る（teambuilding）

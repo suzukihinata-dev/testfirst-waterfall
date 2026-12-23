@@ -102,6 +102,42 @@ def test_ask_body_carries_marker_and_how_to_answer():
     assert D.marks([{"body": b}])[0]["prs"] == "12,15"
 
 
+def test_all_recommended_fills_every_item_and_single_answers_win():
+    def state(text, items=3):
+        a = D.asks_of(issue(5, comments=[ask("5-1", items=items), com(text, "2026-12-15T03:00:00Z")]))[0]
+        return a["state"], a["answers"]
+    ok = "推奨どおり"
+    assert state("決定: すべて推奨どおり") == ("answered", {"1": ok, "2": ok, "3": ok})
+    assert state("決定 2: B\n決定：推奨どおりでお願いします。") == ("answered", {"1": ok, "2": "B", "3": ok})
+    assert state("決定 1: B\n決定: すべて推奨どおり")[1] == {"1": "B", "2": ok, "3": ok}
+    assert state("決定: 推奨どおり", items=1) == ("answered", {"1": ok})
+    assert state("決定: 推奨どおり、ただし2は保留")[0] == "partial"
+    assert state("決定 1: 推奨どおり")[0] == "partial"
+
+
+GOOD = ("## 決めてほしいこと（2件）\n\n### 1. API を同期にしますか？\n今は決まっていません。\n\n"
+        "- **A（推奨）：同期** — 速い\n- **B：非同期** — 遅い\n\n**推奨の理由**：簡単\n\n"
+        "### 2. 上限を付けますか？\n負荷の心配があります。\n- A（推奨）：付ける\n- B：付けない\n")
+
+
+def test_ask_problems():
+    assert D.ask_problems(GOOD, 2) == []
+    assert "--items の数（3）" in D.ask_problems(GOOD, 3)[0]
+    assert any("1つだけ" in x for x in D.ask_problems(GOOD.replace("- **B：非", "- **B（推奨）：非"), 2))
+    assert any("2つ以上" in x for x in D.ask_problems(GOOD.replace("- B：付けない\n", ""), 2))
+    assert any(x.startswith("1: 選択肢の前に") for x in D.ask_problems(GOOD.replace("今は決まっていません。", ""), 2))
+
+
+def test_example_in_asking_md_passes_the_check():
+    text = (SCRIPTS.parent / "references" / "asking.md").read_text(encoding="utf-8")
+    assert D.ask_problems(text.split("```markdown\n")[1].split("\n```")[0], 1) == []
+
+
+def test_footer_lines_are_not_the_conclusion():
+    f = D.decision_fields({"body": TEMPLATE.replace("\n---\n> 規模", "B にする\n\n---\n> 規模")})
+    assert f["conclusion"] == "B にする"
+
+
 # ---------- 一覧 ----------
 
 def test_collect_sorts_candidates_pending_and_waiting():
@@ -199,7 +235,10 @@ def fakegh(tmp_path):
 
 def test_ask_answer_apply_flow(fakegh):
     body = fakegh.tmp / "ask.md"
-    body.write_text("## 判断のお願い\n### 1. q", encoding="utf-8")
+    body.write_text("### 1. q", encoding="utf-8")
+    r = fakegh("ask", "5", "--kind", "decision", "--body-file", str(body))
+    assert r.returncode == 2 and "書き込んでいません" in r.stderr and not fakegh.db()["comments"].get("5")
+    body.write_text(GOOD.split("### 2.")[0], encoding="utf-8")
     r = fakegh("collect", "--no-overlaps", "--json")
     assert r.returncode == 0, r.stderr
     assert [c["issue"] for c in json.loads(r.stdout)["candidates"]] == [5]

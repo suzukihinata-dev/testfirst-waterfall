@@ -21,6 +21,18 @@ V字モデルの上流工程でテストを先に書き、実装は Canon TDD �
 | Hook（SessionStart） | `guard.py session` | 常駐ルールを毎セッションの文脈に入れる |
 | Hook（PreToolUse） | `guard.py bash` / `guard.py file` | ルール違反の操作をブロックする |
 
+## ボード（GitHub Projects）
+
+Issue の進み具合を、GitHub Projects のボードで見られる。`setup` で選ぶか、導入済みのリポジトリで次を実行する。
+
+```bash
+gh auth refresh -h github.com -s project                         # 1回だけ。Projects の権限を足す
+python3 scripts/sync_project.py init --title "<ボードの名前>"    # 既存のボードなら --number <番号>
+python3 scripts/sync_project.py sync
+```
+
+「人の対応待ち」の列に、人が決める・行う・確認するものが集まる。正は Issue で、ボードでの変更は次の同期で戻る。
+
 ## Codex 対応
 
 `/testfirst-waterfall:setup` で「Codex でも使う」を選ぶと、リポジトリに次が入り、Codex でも同じルールで作業できる。
@@ -95,10 +107,12 @@ Codex でプロジェクトを信頼済みにし、`/hooks` でフックを信�
 | `ci_minutes` | `null` | PR の CI 1回の分数。`null` なら直近の PR の CI のジョブの時間と待ちを測って使う（1時間キャッシュ）。残りの PR の CI にかかる時間の見込みに使う |
 | `ci_single_job` | `false` | `true` なら、PR の作成と push での紐付けの検査を Test のジョブの最初の step で行い、Link check は本文と base の編集だけを扱う（runner が1台なら推奨。必須チェックは `test` だけにする） |
 | `pr_test_budget_seconds` | `null` | PR で流すテスト（印 `slow` を除く）の時間の予算（秒）。超えると CI が警告する |
+| `project` | `null` | Issue の状態を写す GitHub Projects のボード（`{"owner": "…", "number": 1}`）。`scripts/sync_project.py init` が書く。`null` なら使わない |
 | `upstream` | （`setup` が書く） | 入れたファイルの正本の版（`repo`・`ref`・`commit`・`version`）。次の `setup` の更新で、手を加えていないファイルと書き換えたファイルを見分ける基準になる。手で消さない |
 
 ## 変更履歴
 
+- 0.14.0：GitHub Projects に対応し、Issue・PR の文章と人への質問を読みやすくする。設定 `project` があれば、Issue の状態（人の対応待ち・着手できる・作業中・確認中・待ち・完了）、工程、規模、何を待っているかを、ボードへ一方向に写す（`scripts/sync_project.py init` / `sync`。gh のトークンに `project` の権限が要る。Actions で写すなら secret `PROJECT_TOKEN`）。書き方（`references/writing.md`）と聞き方（`references/asking.md`）の決まりを足し、すべてのスキルから使う。Issue のテンプレートは先頭を「概要」にし、規模・依存の行を末尾に移した。PR のテンプレートを追加（概要・見てほしいところ・変わること・確かめたこと）。まとめレビューは、項目ごとに見るところを書く。`decisions.py ask` は、選択肢が2つ以上・推奨が1つ・状況の説明がある形でなければ書き込まない。答えは `決定: すべて推奨どおり` の1行でも書ける
 - 0.13.0：self-hosted の runner で雛形のまま動くようにし、runner 1台での待ちをさらに減らす。ワークフローは checkout のあとで作業場所を戻し（`git sparse-checkout disable; git reset --hard HEAD`）、`actions/setup-python` は GitHub のホストの runner でだけ使い、self-hosted では uv（なければ runner の python3）で、依存の venv を `runner.tool_cache` の下に依存のファイルのハッシュごとに置いて使い回す。Link check の sparse checkout をやめた（self-hosted の作業場所を壊していた）。設定 `ci_single_job` で PR の CI を1つのジョブにできる（紐付けの検査を `test` の最初の step にし、Link check は本文と base の編集だけ。`upstream.py ci` が書く）。PR では重いテスト（印 `slow`）を除いて流し（`Run PR tests`）、設定 `pr_test_budget_seconds` を超えたら警告する。重いテストは毎日の定期実行と release で流す（`phases.md` の「重いテスト」）。TASK.md の同期は develop への push で動かさず1時間ごとの定期実行を主にし、Python の準備をやめ、読み取りを並べて行い、マージ済みの PR の数を検索の1回で数える（閉じた PR の全ページを読まない）。紐付けの検査は、マージ済み・閉じた PR では行わない（順番待ちのあいだのマージで誤って失敗していた）。`ci_minutes` が `null` なら、`milestone_scan.py next` が直近の PR の CI のジョブの時間と待ちを測って見込みに使う。保守の試しは `spike/<タスクID>-<名前>` のブランチで、`gh workflow run test.yml --ref …` で runner の上で測る（フックが `spike/` のブランチで `spike(<タスクID>): …` のコミットを認める）。フックは、同じコマンドの中で `git switch -c` などで切り替えたブランチで、コミットと push を判定する
 - 0.12.0：runner が少ない環境で CI の待ちが何倍にもなる既定の動きを直す。TASK.md の同期（`sync-tasks.yml`）は、Issue の作成・クローズ・開き直し、Milestone の変更、develop への push、毎日1回だけで動き（ラベル・担当・本文の編集では動かさない）、起票ごとの `sleep 30` をやめ、続けて起きたきっかけは実行中のものも止めて最後の1回にまとめる。Test ワークフローは1つのジョブ `test` にまとめ（生成スクリプトのテストは `scripts/` が変わったときだけ、pending の検査は main に入る直前だけ、どちらも step）、develop への push では流さず毎日1回の定期実行にし、上流の PR で変えたのが `docs/` とテストのファイルだけなら変わったテストだけを流す（`Run changed tests`）。`link` は PR のタイトルだけの編集では動かさず、スクリプトと設定だけを取り出して Python の準備をしない。ワークフローの `runs-on` を設定 `runs_on` で選べるようにし（`upstream.py runs-on`）、`setup` の更新で runner の変更が戻らないようにした。`achieve` は PR を作ったら CI を待たずに、依存のないほかの Issue へ進み（CI を待つ PR は3本まで）、develop の必須チェックがあれば自動マージ（`gh pr merge --auto`）に任せる。規模「小」の木では、要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（`check_pr_link.py` が、子がただ1つで規模「小」であることと子の分け直しを確かめる）。CI・ツール・設定の保守は V 字にせず、`maintenance` の Issue で、計測と試しの数字から受入基準を書いて1つの PR で直す（`new-task maint`、`new-milestone`・`plan` が案内する）。Issue のラベル・Milestone・担当・本文は起票の1回で付ける。設定 `ci_runners`・`ci_minutes` から、残りの PR の CI の時間の見込み（`milestone_scan.py next`）と、`max_parallel` が runner の台数より多いときの警告（`team.py validate`）を出す。**更新するリポジトリでは、ブランチ保護の必須チェックを `test`・`link` にする**（`tooling`・`no-pending` はジョブでなくなった）
 - 0.11.1：範囲の重複の誤検出を直す（#6）。機能ごとに切った目標（対象の工程がどれも「要件定義〜総合テスト」など）が複数あると、ほかの目標に付いた Issue がすべて「範囲の重複」になっていた。ほかの Open な目標に付いた Issue は、2つの目標のスコープの「含む」が両方書かれていて同じ項目がないとき、またはどちらかの「含まない」がもう一方を「<目標名>」で名指ししているときは、重複にしない（`milestone_scan.py scope` と `scan` の「対象の工程が重なる」、`decisions.py collect`）。`decisions.py collect` の範囲の重複の表示を、「<今の目標>」か「<調べた目標>」か、に直す（同じ目標が2回並んでいた）

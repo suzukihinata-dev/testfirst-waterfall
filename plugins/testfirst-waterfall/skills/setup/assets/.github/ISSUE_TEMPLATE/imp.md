@@ -4,6 +4,9 @@ about: テストリストを Canon TDD で実装する
 labels: ["phase:imp"]
 ---
 
+## 概要
+<!-- 何をするか、なぜ要るかを、経緯を知らない人に分かる言葉で1〜3文。略号は説明を付ける -->
+
 ## 対応する設計
 - 親 Issue（詳細設計）: #
 - 詳細設計: docs/design/detail/<module>.md
@@ -19,3 +22,7 @@ labels: ["phase:imp"]
 - [ ] CI Green
 - [ ] pending の印を外した
 - [ ] PR 本文に Closes #<この Issue> を書いた
+
+---
+> 規模: 
+> 依存: 

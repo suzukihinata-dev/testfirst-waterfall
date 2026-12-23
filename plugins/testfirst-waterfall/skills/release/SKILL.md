@@ -9,7 +9,7 @@ description: >
 argument-hint: "<Milestone 名（複数可）> <バージョン>（例: \"ログイン機能のリリース\" v1.0.0）"
 disable-model-invocation: true
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # リリース（ST フェーズ）

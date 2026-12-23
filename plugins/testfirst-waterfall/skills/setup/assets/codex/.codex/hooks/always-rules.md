@@ -12,7 +12,10 @@
 - コミットは `<type>(<タスクID>): <内容>`。type は test / feat / refactor / fix / docs / chore / revert。Red は `[red]`、Green は `[green]` を末尾に付ける。リファクタリングと機能追加を同じコミットに混ぜない。
 - テストは `.testfirst-waterfall.json` の `test_command` で実行する。失敗を実際に確認するまで Red をコミットしない。
 - タスクIDは `T-<Issue番号4桁>`（旧方式のリポジトリでは `R1-0012` / `BL-0012`）。
-- 人の判断は、`/testfirst-waterfall:makedecision` で対応する Issue のコメントに問いとしてまとめ、人はそのコメントのあとに `決定: A`（項目が複数なら `決定 1: A`）と答える。答えは同じスキルが、止まっていた Issue・Milestone・まとめレビューへ反映する。着手する Issue の「前提となる判断」とコメントの判断の記録に従う。
+- 人の判断は、`/testfirst-waterfall:makedecision` で対応する Issue のコメントに問いとしてまとめ、人はそのコメントのあとに `決定: A`（項目が複数なら `決定 1: A`、全部おすすめでよければ `決定: すべて推奨どおり`）と答える。答えは同じスキルが、止まっていた Issue・Milestone・まとめレビューへ反映する。着手する Issue の「前提となる判断」とコメントの判断の記録に従う。
+- **Issue・PR・コメントは、経緯を知らない人に向けて書く**：先頭の「概要」に、何がどう変わるかとその理由を1〜2文、次に読む人にしてほしいこと。タイトルは「何を、どうする」を40字くらいまでで、略号や数値を詰め込まない。略号や番号には説明を添える。ゲートの結果などの記録は最後にたたむ（`workflow` スキルの `references/writing.md`）。
+- **人に聞くのは、調べても分からず、人にしか決められないことだけ**：状況を1〜2文で書き、選択肢2〜4個にそれぞれの結果と代償を添え、推奨を先頭に置く。内部の言葉や番号だけで聞かない。あとで直せることは妥当な案で進めて報告する（同 `references/asking.md`）。
+- 設定 `project` があれば、GitHub Projects のボードに Issue の状態を写す（`python3 scripts/sync_project.py sync --if-configured`）。正は Issue で、ボードを直接書き換えない。
 - 複数のエージェントで進めるときは、チーム（`.testfirst-waterfall/teams/<名前>.json`、`/testfirst-waterfall:teambuilding` で作る）を `achieve` / `plan` / `start` / `new-task` の `--assign <チーム>` で割り当てる（Milestone は説明の「チーム」、Issue はラベル `team:<名前>`。Issue が優先）。メンバーは予約（`team.py claim`）した Issue だけを、自分専用の作業ツリーで1件ずつ進め、PR（本文に `> チーム: <名前> / 担当: <メンバー>`、ラベル `team-review`）を作ってマージしない。レビュアーは作者と別のエージェントで、コードを直さず `team.py verdict` で判定を記録する。マージ・Milestone の説明・まとめレビューを書き換えるのはリーダーだけ。チームの `approval` が `team` なら、今のコミットにレビュアーとリーダーの承認がそろった PR（`team.py approvals` が通る）を、ユーザーの承認を待たずに `team-approved` でマージしてよい。
 - 1つのブランチと PR で扱う Issue は1件（規模「小」の木で、要件と基本設計、または基本設計と詳細設計をまとめるときだけ例外）。Issue のラベル・Milestone・担当・本文は `gh issue create` の1回で付け、起票のあとで1つずつ足さない。CI・ツール・設定の保守は V 字にせず、ラベル `maintenance` の Issue で、計測と試しの数字から受入基準を書いて1つの PR で直す。
 - `.agents/skills/` と `.codex/hooks/` はプラグインから生成したファイルなので直接編集しない。

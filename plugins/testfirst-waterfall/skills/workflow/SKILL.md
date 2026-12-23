@@ -8,7 +8,7 @@ description: >
   test-first waterfall method. It defines how to run V-model phases with tests written first,
   implement with Canon TDD, and manage tasks only through GitHub Issues.
 metadata:
-  version: "0.13.0"
+  version: "0.14.0"
 ---
 
 # テストファースト・ウォーターフォール（作業手順）
@@ -77,13 +77,16 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | 人の判断を聞きたい・答えを反映したい | `/testfirst-waterfall:makedecision` が、判断が要るものを集めて対応する Issue のコメントで聞き、コメントの答え（`決定: A`）を止まっていた Issue・Milestone・まとめレビューへ反映する |
 | 新しい作業だが設計は変わらない | `/testfirst-waterfall:new-task` で起票し、今の Issue の親の Sub-Issue にする |
 | 設計の変更が必要 | 実装を止める。`change-request` ラベルの BD / DD Issue を起票し、ユーザーに報告して指示を待つ |
-| 要件があいまい | 推測で実装せず、ユーザーに質問する |
+| 要件があいまい | 推測で実装せず、ユーザーに質問する（聞き方は `references/asking.md`） |
+| Issue・PR・コメントを書く | `references/writing.md` に従う（先頭に結論、略号に説明、タイトルは1つのことだけ） |
 
 ## 5. 参照ファイル
 
 - `references/phases.md`：フェーズごとの手順、成果物、ゲートの確認方法
 - `references/tdd-loop.md`：二重ループ TDD の詳細とコミットの規律
 - `references/github-ops.md`：Issue・Sub-Issue・Milestone・PR の `gh` コマンド集
+- `references/writing.md`：Issue・PR・コメント・まとめレビューの書き方。**書く前に読む**
+- `references/asking.md`：人への質問と承認の求め方。**聞く前に読む**
 - `references/pending-tests.md`：言語ごとの pending テストの書き方と検査方法
 - `references/review.md`：レビューのゲート（`approve` / `self`）の満たし方と確認方法、まとめレビュー、チームのレビュー（レビュアー → リーダーの承認）
 - `scripts/milestone_scan.py`：Issue と Milestone の点検（`scan`）、Milestone の範囲の点検（`scope <Milestone>`：範囲の重複）、分け直しの検査（`split-check <番号>`：REQ / BD / DD のゲート）、Milestone の次に着手する Issue の判定（`next <Milestone> [--team <チーム>] [--member <メンバー>]`）。読み取り専用

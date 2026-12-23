@@ -21,6 +21,7 @@ labels: ["phase:imp"]
 ## 完了条件
 - [ ] CI Green
 - [ ] pending の印を外した
+- [ ] 画面が変わるなら、PR に起動手順とスクリーンショットを付けた
 - [ ] PR 本文に Closes #<この Issue> を書いた
 
 ---

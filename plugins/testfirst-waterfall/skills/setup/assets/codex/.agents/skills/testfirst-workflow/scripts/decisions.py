@@ -34,7 +34,8 @@ from pathlib import Path
 
 DECISION = "decision"
 REVIEW_BATCH = "review-batch"
-KINDS = ("decision", "assumption", "overlap", "other")
+KINDS = ("decision", "assumption", "overlap", "checkpoint", "other")
+CHECKPOINT_RE = re.compile(r"<!--\s*testfirst-checkpoint:")   # 見て確かめる確認点（checkpoints.py）
 MARK_RE = re.compile(r"<!--\s*testfirst-decision:(ask|applied)\s+([^>]*?)\s*-->")
 ANY_MARK_RE = re.compile(r"<!--\s*testfirst-")
 ANSWER_RE = re.compile(r"^[ \t>]*(?:\*\*)?決定[ \t]*(\d+)?[ \t]*(?:\*\*)?[ \t]*[:：][ \t]*(.*?)[ \t]*$", re.M)
@@ -203,7 +204,7 @@ def collect(issues: list[dict], overlaps: list[dict] | None = None, milestone: s
         if DECISION in labels:
             f = decision_fields(i)
             key = f"{i['number']}-0"
-            open_asks = [a for a in asks if a["kind"] == "decision" and a["state"] != "applied"]
+            open_asks = [a for a in asks if a["kind"] in ("decision", "checkpoint") and a["state"] != "applied"]
             if key not in applied_keys and (f["conclusion"] or not is_open) and not open_asks:
                 # 問いを書く前に、本文の「結論」に書かれた・閉じられた
                 pending.append({"issue": i["number"], "title": i.get("title"), "key": key, "kind": "decision",
@@ -211,7 +212,8 @@ def collect(issues: list[dict], overlaps: list[dict] | None = None, milestone: s
                                 "state": "answered" if f["conclusion"] else "closed",
                                 "answers": {"1": f["conclusion"]} if f["conclusion"] else {}, "replies": [],
                                 "url": i.get("url"), "closed": not is_open})
-            elif is_open and not asks and not f["conclusion"]:
+            elif is_open and not asks and not f["conclusion"] and not CHECKPOINT_RE.search(i.get("body") or ""):
+                # 確認点は、見せるものができてから聞く（milestone_scan.py next の「人に見てもらう確認点」）
                 candidates.append({"issue": i["number"], "title": i.get("title"), "kind": "decision",
                                    "question": f["question"], "options": f["options"], "blocks": f["blocks"],
                                    "thin": not (f["question"] and f["options"])})
@@ -302,7 +304,8 @@ def applied_body(key: str, body: str) -> str:
 
 # ---------- 表示 ----------
 
-KIND_JA = {"decision": "人の判断", "assumption": "PR の仮定", "overlap": "範囲の重複", "other": "そのほか"}
+KIND_JA = {"decision": "人の判断", "assumption": "PR の仮定", "overlap": "範囲の重複",
+           "checkpoint": "見て確かめる", "other": "そのほか"}
 STATE_JA = {"answered": "答えあり", "partial": "一部の答え", "closed": "結論なしで閉じた", "replied": "返信あり",
             "waiting": "答え待ち"}
 

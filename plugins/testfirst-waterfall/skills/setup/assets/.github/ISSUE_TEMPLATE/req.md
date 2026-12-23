@@ -10,6 +10,10 @@ labels: ["phase:req"]
 ## 要件
 - 要件定義書: docs/requirements/<要件名>.md
 
+## 見本（設計の前に、人に見てもらうもの）
+<!-- 画面は仮データで動くモック、API や処理は入出力の例。要らないときは、いちばん下に「> 見本: 不要（理由）」と書く -->
+- docs/requirements/samples/<タスクID>/
+
 ## 受入テスト（先に書いて pending にする）
 - [ ] tests/acceptance/...
 
@@ -17,6 +21,7 @@ labels: ["phase:req"]
 - [ ] すべての要件に受入テストが1つ以上ある
 - [ ] 受入テストはタスクIDつきの pending になっている
 - [ ] 基本設計の Sub-Issue を起票した
+- [ ] 見本を人が見て、OK が出た（設定 `checkpoints` の `sample` を使うとき）
 
 ---
 > 規模: 

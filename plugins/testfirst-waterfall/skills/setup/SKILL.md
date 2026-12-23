@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.14.0"
+  version: "0.15.0"
 ---
 
 # リポジトリへの導入・更新
@@ -52,12 +52,12 @@ metadata:
    - 「版を上げずにタグを打った」と出たら、その版でよいかを確かめる。
    - 以降は、ここで決まった版（`ref`）を `--ref` に渡す（途中で新しいタグが出ても版がずれないように）。
 5. 既に `.testfirst-waterfall.json` がある場合は **§6 更新モード** に進む。
-6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）、CI の runner と形（`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds`）、ボード（`project`）を決める（§2、§2b、§2c、§2d、§2e）。聞き方は `skills/workflow/references/asking.md`：調べて分かる値は案として示し、設定のキーの名前ではなく、選ぶと何が変わるかで聞く。
+6. テストの実行コマンド（`test_command`）、レビューの方式（`review`）、使うエージェント（`agents`）、CI の runner と形（`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds`）、ボード（`project`）、見て確かめる確認点（`checkpoints`）を決める（§2、§2b、§2c、§2d、§2e、§2f）。聞き方は `skills/workflow/references/asking.md`：調べて分かる値は案として示し、設定のキーの名前ではなく、選ぶと何が変わるかで聞く。
 7. 次の内容をユーザーに一覧で示し、**実行してよいか確認する**。
    - GitHub に作るもの：ラベル15種、Milestone、導入用の Issue、`develop` ブランチ（なければ）
    - 取り込む正本の版（リポジトリ、タグ、コミット）
    - リポジトリに追加するファイル（`upstream.py status --ref <版>` の結果。§4 の表）
-   - `test_command`、`review`、`agents`、`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds` の値
+   - `test_command`、`review`、`agents`、`runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds`・`checkpoints` の値
    - デフォルトブランチを `develop` に変えるかどうか（`Closes #番号` の自動クローズと、Issue 用のワークフローの動作に必要）
 
 ## 2. テストの実行コマンドを決める
@@ -118,6 +118,14 @@ CI の待ちは、runner の台数で大きく変わる。GitHub のホストの
    ```
    - 既に使われているボードの Status は書き換えず、項目「進み具合」を足す。
    - Actions でも1時間ごとに写したいときだけ、`project` と `repo` の権限のトークンを、ユーザーに secret `PROJECT_TOKEN` として登録してもらう（`gh secret set PROJECT_TOKEN`。AI はトークンの値を受け取らない）。なくても、スキルの実行のたびに手元から写る。
+
+## 2f. 見て確かめる確認点（`checkpoints`）を決める
+途中で人が見る回数と、あとでの直しの重さの釣り合いなので、ユーザーが選ぶ。
+1. 「作ったものを、途中で何回見て確かめますか？」と聞く。
+   - **A（推奨）3つとも**：設計の前に見本、目標の最初に骨組み（端から端までつないだ1機能）、要件ごとに実物を見る。ずれが小さいうちに直せる。見る回数は、目標ごとに1回と要件ごとに2回。
+   - **B 見本だけ**：見る回数は要件ごとに1回。つないで初めて分かる問題は、最後まで見つからない。
+   - **C 使わない**：最後にまとめて見る。止まらずに進むが、ずれの上に実装が積み上がる。
+2. `.testfirst-waterfall.json` に書く：A は `{"sample": true, "skeleton": true, "demo": true}`、B は `sample` だけ `true`、C はすべて `false`。
 
 ## 3. GitHub 側の準備（承認後）
 1. ラベルを作る（`skills/workflow/references/github-ops.md` の「ラベル」）。
@@ -218,6 +226,7 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
    - `generated_files` に `docs/DEPENDENCIES.md` がなければ追加する（依存関係の図。フックが編集を止める対象）。
    - `stale_days`・`forecast_days` がなければ追加する（TASK.md の「止まっている作業」と「完了見込み」）。
    - `achieve_order`（既定 `"tree"`）と `confirm_req_assumptions`（既定 `false`）がなければ追加する。
+   - `checkpoints` がなければ §2f で決めて追加する（キーがないあいだは、どの確認点も働かない）。進行中の目標があれば、次が変わると伝える：設計を始めていない要件は見本の確認まで止まる。実装が終わった要件は実物の確認の対象になる。骨組みは、新しく分解する目標から働く。
    - `runs_on`・`ci_runners`・`ci_minutes`・`ci_single_job`・`pr_test_budget_seconds` がなければ §2d で決めて追加する。`runs_on` の既定の案は、今のワークフローの `runs-on`（runner を変えていれば、その値）。`ci_single_job` の既定の案は、`ci_runners` が 1 なら `true`。決めたら `upstream.py ci` で書く。`ci_single_job` を `true` にしたら、必須チェックから `link` を外すよう案内する。
    - self-hosted の runner で、ワークフローに手で入れた変更（作業場所を戻す手順、uv、venv の置き場所）は、0.13.0 から正本に入った。正本に置き換える案を出す（言語の準備を手で直していれば、`references/ci-setup.md` の Python の節と比べる）。
    - **ブランチ保護の必須チェック**：0.12.0 から、Test ワークフローのジョブは `test` だけになった（`tooling` と `no-pending` は `test` の中の step）。必須チェックに `tooling` や `no-pending` が残っていると、報告されないチェックを待って PR がマージできなくなる。更新の PR をマージする前に、必須チェックを `test`・`link` にするよう案内する（`gh api "repos/{owner}/{repo}/branches/develop/protection/required_status_checks" --jq .contexts` で確かめる。変えるのはユーザーの承認を得てから）。

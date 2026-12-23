@@ -8,7 +8,7 @@ description: >
   it hands the Issue to an agent team; with --as <member> it starts as that team member.
 argument-hint: "<Issue番号> [--assign <チーム>] [--as <メンバー>]（番号を省略すると自分に割り当てられた Open な Issue から選ぶ）"
 metadata:
-  version: "0.14.0"
+  version: "0.15.0"
 ---
 
 # タスクへの着手
@@ -35,6 +35,7 @@ metadata:
    - ラベル `phase:*` がなければ、ユーザーに確認して付ける。
 3. 依存を確認する。親 Issue（`gh api repos/{owner}/{repo}/issues/<番号>/parent`）の成果物（設計書、先に書いたテスト）が develop にあるか確かめる。なければ止めて報告する。
    - 「blocked by」（`gh api repos/{owner}/{repo}/issues/<番号>/dependencies/blocked_by`）と本文の `依存: #N` に、未完了の Issue があれば着手せず、何を待っているかを報告する。
+   - 見て確かめる確認点を確かめる：`python3 "${CLAUDE_PLUGIN_ROOT}/skills/workflow/scripts/checkpoints.py" gate <番号>`。exit 1 なら着手せず、何を待っているかを報告する（要件の Issue の「見本の確認がまだ」は、これから見本を作るので着手してよい）。確認の Issue がまだなら、`workflow` スキルの `references/checkpoints.md` に従って見せて聞く案を示す。
    - IMP に着手する場合は、親の DD の PR がレビューのゲートを満たしているかも確かめる（`workflow` スキルの `references/review.md`）。満たしていなければ止めて報告する。PR にラベル `review-deferred` があれば、レビューはまとめレビューに保留されているので、満たしたものとして扱う。ラベル `team-approved` があれば、チームのレビュアーとリーダーが承認しているので、満たしたものとして扱う。
    - ラベル `blocked-by-upstream`（上流待ち）が付いている場合は、親 Issue が完了し、そのゲートを満たしているかを確かめる。満たしていなければ着手せず、何を待っているかを報告する。満たしていれば、親の成果物（要件定義書・設計書）を読み、この Issue が受け持つ単位を決める（**分け直し**）。親の成果物の単位（機能のまとまり・モジュール・公開インターフェース）が複数あるなら、この Issue を1つ目の単位に書き直し、残りの単位を `/testfirst-waterfall:new-task` で兄弟の Issue として起票する（同じ親、同じ Milestone、順序があれば依存も）。本文の空欄（設計書のパス、テストリストなど）を埋め、「上流完了後に確定」の文言を消し、ラベルを外す（`gh issue edit <番号> --remove-label blocked-by-upstream`）。親の finish で分け直し済みなら、空欄を埋めるだけでよい。
    - 実装（phase:imp）の Issue が上流待ちの仮 Issue だった場合（v0.6 以前の `plan` が作ったもの）は、着手しない。`gh issue close <番号> --reason "not planned"` で閉じる案を示し、親の詳細設計の finish で起票し直す。
@@ -57,4 +58,5 @@ metadata:
 要件（または基本設計）の分け直しで、子の基本設計（または詳細設計）がただ1件になり、親と子の本文の規模がどちらも「小」なら、子を別のブランチで始めずに、親のブランチで続けてよい（`workflow` スキルの `references/phases.md` の「まとめた PR」）。
 - 子にも担当を付け（`gh issue edit <子の番号> --add-assignee @me`）、上の手順3の分け直しと同じく、本文の空欄を親の成果物から埋めて「上流完了後に確定」を消し、ラベル `blocked-by-upstream` を外す。
 - 子の工程の作業を、親のブランチのまま行う（手順3の「親の成果物が develop にあるか」は、同じブランチにあることで満たす）。
+- 要件と基本設計は、見本の確認が要るならまとめない。
 - 詳細設計と実装はまとめない（実装は、詳細設計のレビューのゲートのあとで始める）。

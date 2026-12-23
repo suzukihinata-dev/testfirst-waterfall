@@ -34,6 +34,11 @@
   "forecast_days": 14,
   "achieve_order": "tree",
   "confirm_req_assumptions": false,
+  "checkpoints": {
+    "sample": true,
+    "skeleton": true,
+    "demo": true
+  },
   "runs_on": {
     "default": "ubuntu-latest"
   },

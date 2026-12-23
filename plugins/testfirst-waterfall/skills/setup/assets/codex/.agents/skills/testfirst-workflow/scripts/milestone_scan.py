@@ -20,6 +20,7 @@
       - 着手できる Issue（既定は要件の木ごとに縦に。設定 achieve_order が phase なら工程の上流から横に）、
         作業中、PR の判断待ち、人の判断（decision）、人の作業（ops）、待ち（上流・依存）、
         完了条件と Issue の対応、完了数、残りの見積もり
+      - 人に見てもらう確認点（見本・骨組み・実物。設定 checkpoints。判定は checkpoints.py）。確認が済むまで止まる Issue は「待ち」
       --team <名前> / --member <メンバー>（チームで進めるとき。team.py）
         - チームは省略すると Milestone の説明の「チーム」。Issue に別のチームのラベル team:<名前> があれば「ほかの人が担当」
         - 予約（Issue のコメントの印）を読み、ほかのメンバーの予約は作業中（リーダー）／ほかの人が担当（作業のメンバー）
@@ -543,6 +544,9 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         my = _team.member_info(team, member) if member else None
         my_kind = my["kind"] if my else "leader"
 
+    import checkpoints as _cp          # 循環を避けて、使うときだけ読む
+    cps = _cp.Checkpoints(data)
+
     def item(i, why=""):
         row = {"number": i["number"], "task_id": task_id(i, style), "phase": phase_of(i),
                "title": i["title"], "why": why}
@@ -575,7 +579,9 @@ def next_status(data: dict, spec: str, today: date) -> dict:
             others.append(item(i, f"チーム {other_team} の担当（Issue のラベル）"))
         elif pr:
             gate = "レビュー（DD のゲート）とマージ" if phase_of(i) == "DD" else "マージ"
-            human.append({**item(i, f"PR #{pr['number']} の{gate}待ち"), "pr": pr["number"],
+            seen = cps.hold(i) if phase_of(i) == "REQ" else None   # 見本の確認が済むまでマージしない
+            human.append({**item(i, f"PR #{pr['number']} の{gate}待ち" + (f"（マージの前に：{seen}）" if seen else "")),
+                          "pr": pr["number"], "hold": seen,
                           "url": pr.get("url"), "draft": pr.get("isDraft", False)})
         elif assignees and me not in assignees:
             others.append(item(i, f"@{', @'.join(assignees)} が担当"))
@@ -590,6 +596,8 @@ def next_status(data: dict, spec: str, today: date) -> dict:
             waiting.append(item(i, f"親 #{parent['number']}（{phase_of(parent) or '?'}）が未完了"))
         elif open_blockers:
             waiting.append(item(i, "依存先 " + ", ".join(f"#{b}" for b in open_blockers) + " が未完了"))
+        elif phase_of(i) != "REQ" and cps.hold(i):
+            waiting.append(item(i, cps.hold(i)))
         elif assignees:
             doing.append(item(i, "自分が担当（作業の続き）"))
         else:
@@ -603,7 +611,8 @@ def next_status(data: dict, spec: str, today: date) -> dict:
             return any(_root_of(j, by_num) == root and (j["state"] == "closed" or j.get("assignees"))
                        for j in issues)
         roots = {x["number"]: _root_of(by_num[x["number"]], by_num) for x in ready}
-        flag = {r: 0 if started(r) else 1 for r in set(roots.values())}
+        first = cps.skeleton_roots(ms["title"])      # 骨組みの要件は、ほかの木より先に通す
+        flag = {r: -1 if r in first else 0 if started(r) else 1 for r in set(roots.values())}
         ready.sort(key=lambda x: (flag[roots[x["number"]]], roots[x["number"]],
                                   PHASES.index(x["phase"]) if x["phase"] else 9, x["number"]))
 
@@ -629,6 +638,7 @@ def next_status(data: dict, spec: str, today: date) -> dict:
         "team": (team or {}).get("name"), "member": member,
         "max_parallel": (team or {}).get("max_parallel") if team else None,
         "ci": ci,
+        "checkpoints": cps.due(ms["title"], set(prs)),
     }
 
 
@@ -826,6 +836,9 @@ def format_next(r: dict) -> str:
     elif r["work_complete"]:
         out.append("- 作業の Issue はすべて完了しました。残りはまとめレビューです。")
     out.append("")
+    if r.get("checkpoints"):
+        import checkpoints as _cp
+        out += _cp.format_due(r["checkpoints"])
     for key, title in (("ready", "着手できる（この順に進める）"), ("doing", "作業中（自分）"),
                        ("human", "PR の判断待ち"), ("decisions", "人の判断（decision）"),
                        ("ops", "人の作業（ops）"), ("waiting", "待ち"), ("others", "ほかの人が担当"),
@@ -904,7 +917,7 @@ def load() -> dict:
             "style": cfg.get("task_id_style", "milestone"), "effort_days": cfg.get("effort_days"),
             "ci_runners": cfg.get("ci_runners"), "ci_minutes": cfg.get("ci_minutes"),
             "ci_measured": _measured(repo, cfg, root),
-            "order": cfg.get("achieve_order", "tree")}
+            "order": cfg.get("achieve_order", "tree"), "checkpoints": cfg.get("checkpoints")}
 
 
 def _measured(repo: str, cfg: dict, root: Path) -> dict | None:

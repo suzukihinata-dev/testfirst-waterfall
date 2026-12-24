@@ -10,7 +10,7 @@ description: >
   --assign <team>.
 argument-hint: "[チーム名] [--preset standard|small|design|impl] [--edit]"
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # エージェントのチームを作る（teambuilding）
@@ -112,7 +112,7 @@ metadata:
 4. 下書きを `.testfirst-waterfall/teams/<名前>.json` に置き、`team.py validate <名前>` をもう一度通す。
 5. `test_command` を実行して Green を確かめ、コミットする：`chore(<タスクID>): チーム <名前> を定義`（変更なら `を変更`）。
 6. `/testfirst-waterfall:finish` の手順で PR を作る。本文に `team.py show <名前>` の出力（役割の表と図）を入れる。
-7. マージはユーザーが行う（チームの定義は自律実行の許可の範囲を変えるので、AI はマージしない）。
+7. チームの定義は自律実行の許可の範囲を変えるので、承認の方式（`approval`）と役割を示して、マージしてよいかを必ずユーザーに聞く。承認されたら AI がマージする。
 
 ### 5. 報告する
 - チームの役割の表と連携の図、承認の方式。
@@ -126,4 +126,4 @@ metadata:
 
 - リーダーはちょうど1人。`approval: team` ならレビュアーの役割を必ず入れる（`validate` が止める）。
 - 定義のファイルは手で書いてもよいが、必ず `team.py validate` を通してからコミットする。
-- チームの定義を変える PR を AI がマージしない。
+- チームの定義を変える PR を、ユーザーの承認なしにマージしない（チームの承認や自律実行の許可では代えられない）。

@@ -10,7 +10,7 @@ description: >
 argument-hint: "[最初の Milestone（目標）の名前] [--ref <タグ・ブランチ・コミット>]"
 disable-model-invocation: true
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # リポジトリへの導入・更新
@@ -200,7 +200,7 @@ gh pr checks --watch       # 追加した Test ワークフローが Green に�
 ```
 
 最後にユーザーへ伝えること：
-- PR のリンクと CI の結果。マージは人が行う（merge commit で）。
+- PR のリンクと CI の結果、変わること。マージしてよいかを聞き、承認されたら AI がマージする（merge commit で）。
 - マージ後に GitHub の画面で行う設定：
   - Settings → Actions → General → Workflow permissions を「Read and write permissions」にする（TASK.md の同期が push できない場合）
   - main / develop のブランチ保護：PR を必須にする、force push を禁止する、必須のステータスチェックに `test`・`link` を入れる（`ci_single_job` が `true` なら `test` だけ。紐付けの検査も `test` の中で行うため）。main 向けの PR で CI が走らなかった場合もマージできなくなり、気づける。`link` は PR と Issue と目標の紐付けの検査。生成スクリプトのテストと pending の検査は `test` の中で行う。レビューの Approve は必須にしない（`achieve` の自律実行では AI がマージし、レビューは目標の完了後にまとめて行うため）。無料プランの private リポジトリではブランチ保護を使えないので、必須チェックの代わりに `achieve` がマージ前に CI と分け直しを確かめる

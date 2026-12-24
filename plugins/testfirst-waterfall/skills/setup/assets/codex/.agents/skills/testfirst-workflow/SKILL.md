@@ -75,7 +75,8 @@ V字モデルの上流工程で、対応するテストを先に書く。実装�
 | 規模「小」の木で、子がただ1件 | 要件と基本設計、または基本設計と詳細設計を1つの PR にまとめてよい（`references/phases.md` の「まとめた PR」） |
 | Milestone の付いていない Issue がある | `$testfirst-triage` で付け先を決める |
 | 人が行う作業・人が決めること | ラベル `ops`／`decision` の Issue にする（AI は着手しない。`decision` は止まる Issue の blocked by に） |
-| 人の判断を聞きたい・答えを反映したい | `$testfirst-makedecision` が、判断が要るものを集めて対応する Issue のコメントで聞き、コメントの答え（`決定: A`）を止まっていた Issue・Milestone・まとめレビューへ反映する |
+| 人の判断を聞きたい・答えを反映したい | `$testfirst-makedecision` が、判断が要るものを集めて対応する Issue のコメントとチャットで聞き、答えを止まっていた Issue・Milestone・まとめレビューへ反映する |
+| ユーザーが承認した（マージ・クローズ） | AI がマージし、Issue・Milestone を閉じる（`references/review.md` の「承認を受けて、閉じる・マージする」） |
 | 新しい作業だが設計は変わらない | `$testfirst-new-task` で起票し、今の Issue の親の Sub-Issue にする |
 | 設計の変更が必要 | 実装を止める。`change-request` ラベルの BD / DD Issue を起票し、ユーザーに報告して指示を待つ |
 | 要件があいまい | 推測で実装せず、ユーザーに質問する（聞き方は `references/asking.md`） |

@@ -28,7 +28,7 @@ description: >
 1. 対象の Issue を決める。
    - 番号の指定がなければ、`gh issue list --assignee @me --state open` と、担当者なしの Open な Issue を示し、ユーザーに選んでもらう。
 2. Issue を読む（`gh issue view <番号> --json number,title,body,labels,milestone,assignees,state,comments`）。
-   - ラベル `ops`（人の作業）・`decision`（人の判断）の Issue には着手しない。人が行うものであることを伝え、`decision` なら `$testfirst-makedecision #<番号>` で、問いと選択肢をその Issue のコメントに書き、答え方（コメントに `決定: A`）を案内する。
+   - ラベル `ops`（人の作業）・`decision`（人の判断）の Issue には着手しない。人が行うものであることを伝え、`decision` なら `$testfirst-makedecision #<番号>` で、問いと選択肢をその Issue のコメントに書き、同じ中身をチャットでも見せて聞く（答えは AI が Issue に書き写して反映する）。
    - 本文の「## 前提となる判断」と、コメントの判断の記録（`<!-- testfirst-decision:` の印の付いたコメント）を読み、その結論に従って作業する。問いのコメントに答えが書かれていて、まだ反映されていなければ（`decisions.py collect` の「反映を待つ判断」）、先に `makedecision` で反映する。
    - 他の人が担当している場合は、着手せずにユーザーに確認する。
    - ラベル `phase:*` がなければ、ユーザーに確認して付ける。

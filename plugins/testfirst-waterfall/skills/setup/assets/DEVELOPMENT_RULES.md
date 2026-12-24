@@ -385,13 +385,19 @@ GitHub では自分が作った PR を自分で Approve できないため、体
 - Milestone を指定して `achieve` を実行することは、その範囲の自律実行を許可すること。AI は PR ごとの人のレビュー（上の詳細設計のゲートを含む）を保留して、自分でマージして進む。
 - 保留しないもの：見て確かめる確認点、テスト、工程のゲート、CI（`test`・`link`。`ci_single_job` なら `test` だけ）、フックのルール、ブランチ保護。
 - 保留した PR にはラベル `review-deferred` が付き、Milestone の中の Issue「まとめレビュー: <Milestone 名>」（ラベル `review-batch`）に1件ずつ記録される。AI が置いた仮定もそこに書かれる。
-- 目標の作業が終わったら、人がその Issue で PR を順に確認してチェックを付け、閉じる。問題は `change-request` の Issue として同じ Milestone に起票する。この Issue が閉じるまで Milestone は完了しない。Milestone のクローズとリリースは、そのあとで人が行う。
-- 受け入れるリスク：レビュー前のコードが develop に入る。main には入らない（release は人が行う）。
+- 目標の作業が終わったら、人が PR を順に確認する。確認の結果はチャットで伝えてもよく、承認された分のチェックと Issue のクローズは AI が行う。問題は `change-request` の Issue として同じ Milestone に起票する。この Issue が閉じるまで Milestone は完了しない。Milestone のクローズとリリースは、そのあとで人が承認し、AI が行う。
+- 受け入れるリスク：レビュー前のコードが develop に入る。main には入らない（release は人の承認が要る）。
 - ブランチ保護で Approve を必須にすると、自律実行はマージできずに止まる。
+
+**承認のあとの操作**
+
+- 人が内容を見て承認したら、PR のマージ、Issue と Milestone のクローズは AI が行う。人に操作を頼まない。
+- 承認は、質問で示した対象にだけ有効。承認のあとに PR のコミットが変わったら聞き直す。CI・ゲート・確認点・ブランチ保護は、承認があっても飛ばさない。
+- AI が答えを頼むときは、リンクを開かなくても決められるように、問い・状況・選択肢と結果・推奨をチャットに書く。チャットの答えは、AI が Issue に書き写す。
 
 **エージェントのチーム（`/testfirst-waterfall:teambuilding`）**
 
-- チームは `.testfirst-waterfall/teams/<名前>.json` に、役割（`leader` 1人・`worker`・`reviewer`）、各役割が受け持つ工程、どのレビュアーが見るか、承認の方式（`approval`）、同時に進める数を定義する。定義の変更は PR で行い、人がマージする。
+- チームは `.testfirst-waterfall/teams/<名前>.json` に、役割（`leader` 1人・`worker`・`reviewer`）、各役割が受け持つ工程、どのレビュアーが見るか、承認の方式（`approval`）、同時に進める数を定義する。定義の変更は PR で行い、人が承認してからマージする。
 - 割り当て：`achieve` / `plan` の `--assign <チーム>` で Milestone に（説明の「チーム」）、`new-task` / `start` の `--assign <チーム>` で Issue に（ラベル `team:<名前>`。Milestone より優先）。
 - 流れ：リーダーが着手できる Issue を、工程を受け持つメンバーに予約（Issue のコメントの印）して割り当てる → メンバーは自分専用の作業ツリーで start → 作業 → finish し、PR（`team-review`）を作る → 作者と別のレビュアーが確かめて承認か修正の依頼を記録する → リーダーが機械のゲートと範囲を確かめて承認し、マージする。
 - `approval: "team"`：レビュアーとリーダーの承認が PR の今のコミットにそろったら、人の承認を待たずにマージする（ラベル `team-approved`。まとめレビューの確認項目にしない）。`"human"`：AI のレビューのあとも `review-deferred` でマージし、まとめレビューで人が確かめる。

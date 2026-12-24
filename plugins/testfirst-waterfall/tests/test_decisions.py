@@ -267,3 +267,40 @@ def test_overlap_choices_name_the_current_and_the_checked_goal_once():
     assert "「SOTA」か「探索」か" in D.format_collect(r)
     none = {"number": 91, "current": None, "other": ["A", "B"], "milestone": "B"}
     assert D.overlap_choices(none) == ["Milestone なし", "B", "A"]
+
+
+# ---------- チャットで受けた答え ----------
+
+def test_chat_answer_note_counts_as_the_answer_to_its_own_ask():
+    note = com(D.answer_body("5-1", "決定: A（案のとおりに書き換える）"), "2026-12-15T03:00:00Z")
+    first, second = D.asks_of(issue(5, comments=[ask("5-1"), ask("5-2", at="2026-12-15T02:00:00Z"), note]))
+    assert first["state"] == "answered" and first["answers"] == {"1": "A（案のとおりに書き換える）"}
+    assert second["state"] == "waiting"
+
+
+def test_later_human_reply_wins_over_chat_note():
+    note = com(D.answer_body("5-1", "決定: A"), "2026-12-15T02:00:00Z")
+    a, = D.asks_of(issue(5, comments=[ask("5-1"), note, com("決定: B", "2026-12-15T03:00:00Z")]))
+    assert a["answers"] == {"1": "B"}
+
+
+def test_answer_problems():
+    assert D.answer_problems("決定: すべて推奨どおり", 3) == []
+    assert D.answer_problems("決定 1: A\n決定 2: B", 2) == []
+    assert "行がありません" in D.answer_problems("それでいいです", 1)[0]
+    assert "項目 3" in D.answer_problems("決定 3: A", 2)[0]
+    assert "印" in D.answer_problems("<!-- testfirst-decision:ask key=1-1 -->\n決定: A", 1)[0]
+
+
+def test_answer_command_writes_only_for_an_open_ask(fakegh):
+    body, ans = fakegh.tmp / "ask.md", fakegh.tmp / "answer.md"
+    body.write_text(GOOD.split("### 2.")[0], encoding="utf-8")
+    ans.write_text("決定: A（今回は作らない）", encoding="utf-8")
+    assert fakegh("answer", "5", "--key", "5-1", "--body-file", str(ans)).returncode == 2      # まだ聞いていない
+    assert fakegh("ask", "5", "--kind", "decision", "--body-file", str(body)).returncode == 0
+    r = fakegh("answer", "5", "--key", "5-1", "--body-file", str(ans))
+    assert r.returncode == 0, r.stderr
+    pending = json.loads(fakegh("collect", "--no-overlaps", "--json").stdout)["pending"]
+    assert [(p["key"], p["answers"]) for p in pending] == [("5-1", {"1": "A（今回は作らない）"})]
+    assert fakegh("applied", "5", "--key", "5-1", "--body-file", str(ans)).returncode == 0
+    assert fakegh("answer", "5", "--key", "5-1", "--body-file", str(ans)).returncode == 2      # 反映済み

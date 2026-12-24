@@ -19,7 +19,7 @@ description: >
 
 ## 考え方
 
-- **判断は Issue のコメントで聞き、Issue のコメントで答えてもらう。** チャットだけで聞かない。ほかのセッション・エージェント・人が、同じ場所で問いと答えと反映を見られるようにする。
+- **問いと答えは Issue のコメントに残す。ただし、ユーザーには同じ中身をチャットでも見せ、チャットで答えてもらってよい。** チャットの答えは AI が Issue に書き写す（手順5）。ほかのセッション・エージェント・人が、同じ場所で問いと答えと反映を見られるようにする。
 - **問いは、その判断に対応する Issue に書く。** 1つの Issue に1件のコメントにまとめ、項目に番号を振る。
 
   | 判断 | 書く Issue | 種類（`--kind`） |
@@ -33,7 +33,7 @@ description: >
 
 - **決めるのは人。** AI は選択肢・影響・推奨を書くが、答えを推測で埋めない。返信が「決定」の形でなかったり、読み方が2通りあったりしたら、解釈をユーザーに確かめてから反映する。
 - **反映は、結論を前提に動くすべての場所へ。** 判断の Issue だけ閉じて終わりにせず、止まっていた Issue、Milestone、まとめレビュー、作業中の PR に結論を書く（下の「反映先」）。ほかのセッションやエージェントは Issue の本文とコメントを読んで動くので、そこに書けば伝わる。要件定義書・設計書・テストなどの成果物は develop に直接書かず、直す Issue を起票して通常の流れ（`start` → `finish`）で直す。
-- **印で記録する。** 問いのコメントには `<!-- testfirst-decision:ask key=… -->`、反映の記録には `<!-- testfirst-decision:applied key=… -->` が付く（`decisions.py` が付ける）。反映済みの判断は二度反映しない。人と AI が同じ GitHub アカウントでも見分けられるよう、**問いを書いた Issue に AI がコメントするときは必ず印を付ける**（印のないコメントは人の返信として読まれる）。
+- **印で記録する。** 問いのコメントには `<!-- testfirst-decision:ask key=… -->`、チャットの答えの記録には `<!-- testfirst-decision:answer key=… -->`、反映の記録には `<!-- testfirst-decision:applied key=… -->` が付く（`decisions.py` が付ける）。反映済みの判断は二度反映しない。人と AI が同じ GitHub アカウントでも見分けられるよう、**問いを書いた Issue に AI がコメントするときは必ず印を付ける**（印のないコメントは人の返信として読まれる）。
 - 判定はスクリプトで行う：
   ```bash
   python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/decisions.py" collect [--milestone "<Milestone>"]
@@ -103,7 +103,7 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
 
 ### 4. 集めて書き込む（「まだ聞いていない候補」）
 1. **材料を読む。** 候補ごとに、Issue の本文とコメント、止まる Issue、関係する成果物（要件定義書・設計書）、PR の本文の仮定と差分、Milestone の説明を読む。
-   - 成果物や Milestone の記述から答えが決まるものは、人の判断にしない。`decision` の Issue なら、根拠を添えて「記述から決まるので閉じてよいか」をユーザーに確かめる（AI だけで閉じない）。
+   - 成果物や Milestone の記述から答えが決まるものは、人の判断にしない。`decision` の Issue なら、根拠を添えて「記述から決まるので閉じてよいか」をユーザーに確かめる（承認されたら AI が閉じる）。
    - 同じ問いが複数の Issue にあれば、1つの Issue で聞き、ほかは「#N で聞いている」とだけ書く。
 2. **下書きを書く。** 1つの Issue に1件。形と書き方は `../testfirst-workflow/references/asking.md`（「Issue のコメントで聞くとき」の例のとおり）。答える人は、その項目だけを読んで決める。
    - 項目ごとに、選ぶだけで答えられる問い → 状況（1〜3文）→ 選択肢（推奨を A にして「（推奨）」を付ける。選ぶとどうなるか、代わりに何を失うか）→ 推奨の理由 → 決まるまで止まるもの、の順に書く。根拠のリンクは `<details>` にたたむ。
@@ -124,9 +124,12 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
 ### 5. 報告する
 - 反映した判断：結論と反映先（閉じた Issue、コメントした Issue、付け替え、起票、Milestone の変更）。
 - 確かめが要る判断：`replied`・`closed` の解釈と、`partial` の残りの項目。
-- 新しく聞いた判断：Issue とコメントの URL、項目の数。答え方（コメントに `決定: A`、項目が複数なら `決定 1: A`、全部おすすめでよければ `決定: すべて推奨どおり`）を一言添える。
-- 答えを待っている判断の数と、それで止まっている Issue。
-- 次の一手：答えたら、このスキル（または `$testfirst-achieve <Milestone>`）を再実行すると反映される。
+- **決めてほしいこと**：新しく聞いた判断と、答えを待っている判断を、報告の最後にまとめて書く。問い・状況・選択肢と結果・推奨・止まるものを、**Issue を開かなくても決められるように**書く（`testfirst-workflow` スキルの `references/asking.md` の「チャットの報告で答えを頼むとき」）。「#N を見て `決定: A` とコメントしてください」とだけ書かない。選択肢の画面を出せる道具（AskUserQuestion など）があれば使う。
+- **チャットで答えを受けたら**、その場で Issue に書き写し、手順3で反映する（再実行を頼まない）：
+  ```bash
+  python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scripts/decisions.py" answer <Issue番号> --key <key> --body-file <ファイル>
+  ```
+  本文は `決定: A（<選んだ内容>）`、項目が複数なら `決定 1: A（…）` の行と、ユーザーが付けた条件や理由。ユーザーが言っていないことを足さない。どの問いへの、どの選択肢かがはっきりしないときは、書き写す前に確かめる。
 
 ## ほかのスキルとのつながり
 
@@ -137,7 +140,7 @@ python3 "$(git rev-parse --show-toplevel)/.agents/skills/testfirst-workflow/scri
 ## 守ること
 
 - 答えを推測で決めない。解釈に迷う返信は、ユーザーに確かめるまで反映しない。
-- まとめレビューのチェックを付けない。まとめレビューの Issue を閉じない。
+- まとめレビューのチェックとクローズは、ユーザーの承認なしに行わない（承認されたら AI が行う。`testfirst-workflow` スキルの `references/review.md`）。
 - 成果物（要件定義書・設計書・テスト・コード）を develop に直接書き換えない。直す Issue を起票する。
 - 開発のルールの変更は、ユーザーの承認を得てから起票する。
 - 問いを書いた Issue に、印のないコメントを AI が書かない。

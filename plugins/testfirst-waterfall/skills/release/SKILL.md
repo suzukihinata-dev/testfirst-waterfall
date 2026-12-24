@@ -9,7 +9,7 @@ description: >
 argument-hint: "<Milestone 名（複数可）> <バージョン>（例: \"ログイン機能のリリース\" v1.0.0）"
 disable-model-invocation: true
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # リリース（ST フェーズ）
@@ -53,7 +53,7 @@ main / develop へのローカルでのマージと直接の push はフック�
    - CI の結果（ジョブごとの結果と実行の URL）、自動テストの結果、人が確認すべき項目（要件定義書の受入基準）をユーザーに一覧で示す。
    - 不具合が見つかったら `/testfirst-waterfall:new-task st ...` で起票し、`release/<バージョン>` から切った feature ブランチで TDD で直す（再現テスト → 修正）。PR の base は `release/<バージョン>`。
 
-6. **承認を得る**：ユーザーが受入を承認するまで次へ進まない。
+6. **承認を得る**：受入の結果を見せ、main へのマージ、タグ、公開、Milestone のクローズまで行ってよいかを、まとめて1回で聞く。承認されるまで次へ進まない。
 
 7. **main への取り込み**（承認後）
    ```bash
@@ -63,7 +63,7 @@ main / develop へのローカルでのマージと直接の push はフック�
    gh pr checks <PR番号> --watch
    ```
    - PR にチェックが出ない場合でも、手順4で同じコミットの CI が成功していれば進めてよい。その旨をユーザーに伝える。
-   - マージとタグ付けは、ユーザーの明示的な指示があるときだけ行う。マージ前に、PR の head が手順4で確かめたコミットと同じであることを確認する（`gh pr view <PR番号> --json headRefOid`）。
+   - マージとタグ付けは、「<バージョン> を main にマージし、タグを付けて公開する」ことをユーザーが承認したときだけ、AI が行う（手順6の承認でこの3つを聞いていれば、聞き直さない）。マージ前に、PR の head が手順4で確かめたコミットと同じであることを確認する（`gh pr view <PR番号> --json headRefOid`）。
    ```bash
    gh pr merge <PR番号> --merge
    gh release create <バージョン> --target main --title "<バージョン>" --generate-notes
@@ -80,6 +80,6 @@ main / develop へのローカルでのマージと直接の push はフック�
      gh pr create --base develop --head release/<バージョン> --title "release: <バージョン> を develop に戻す" --body ""
      ```
 
-9. **Milestone のクローズ**（`references/github-ops.md` の「Milestone」）。ユーザーに確認したうえで行う。ARCHIVE.md への移動は自動で行われる。数分後に `git fetch -q origin develop && git show origin/develop:docs/ARCHIVE.md` で確認する。
+9. **Milestone のクローズ**（`references/github-ops.md` の「Milestone」）。手順6で承認されていれば AI が閉じる。ARCHIVE.md への移動は自動で行われる。数分後に `git fetch -q origin develop && git show origin/develop:docs/ARCHIVE.md` で確認する。
 
 10. 作った PR、CI の結果、タグ、戻しの PR の有無、クローズした Milestone を報告する。

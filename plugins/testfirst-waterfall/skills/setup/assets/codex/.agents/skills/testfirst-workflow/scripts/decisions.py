@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """人の判断を集めて Issue のコメントで聞き、コメントに書かれた答えを読む（makedecision 用）。
 
-GitHub は gh CLI で読み書きする（リポジトリ内で実行する）。書き込むのは ask / applied だけ。
+GitHub は gh CLI で読み書きする（リポジトリ内で実行する）。書き込むのは ask / answer / applied だけ。
 
 サブコマンド:
   collect [--milestone M]     判断の一覧（読み取りだけ）
@@ -11,6 +11,8 @@ GitHub は gh CLI で読み書きする（リポジトリ内で実行する）�
       - まだ聞いていない候補：Open な decision の Issue、まとめレビューの未確認の仮定、範囲の重複（要判断）
   ask <Issue> --body-file F --kind K [--items N] [--prs 12,15] [--issues 5,6]
                               判断のお願いを Issue のコメントに書く（印と答え方を付ける）。印の key を出力する
+  answer <Issue> --key K --body-file F
+                              ユーザーがチャットで答えた内容を、「決定」の行として Issue のコメントに書き写す
   applied <Issue> --key K --body-file F
                               反映したことを Issue のコメントに記録する（同じ判断を二度反映しない）
 
@@ -36,7 +38,7 @@ DECISION = "decision"
 REVIEW_BATCH = "review-batch"
 KINDS = ("decision", "assumption", "overlap", "checkpoint", "other")
 CHECKPOINT_RE = re.compile(r"<!--\s*testfirst-checkpoint:")   # 見て確かめる確認点（checkpoints.py）
-MARK_RE = re.compile(r"<!--\s*testfirst-decision:(ask|applied)\s+([^>]*?)\s*-->")
+MARK_RE = re.compile(r"<!--\s*testfirst-decision:(ask|answer|applied)\s+([^>]*?)\s*-->")
 ANY_MARK_RE = re.compile(r"<!--\s*testfirst-")
 ANSWER_RE = re.compile(r"^[ \t>]*(?:\*\*)?決定[ \t]*(\d+)?[ \t]*(?:\*\*)?[ \t]*[:：][ \t]*(.*?)[ \t]*$", re.M)
 ALL_RECOMMENDED_RE = re.compile(r"^(?:すべて|全て|全部)?[ \t、]*(?:推奨|おすすめ)(?:どおり|通り|のとおり|の通り)?(?:で(?:よい|いい|お願いします)?)?[。.]?$")
@@ -135,7 +137,10 @@ def asks_of(issue: dict) -> list[dict]:
     out = []
     for k, a in enumerate(asks):
         end = asks[k + 1]["pos"] if k + 1 < len(asks) else len(comments)
-        replies = [c for c in comments[a["pos"] + 1:end] if not ANY_MARK_RE.search(c.get("body") or "")]
+        # 人の返信（印なし）と、この問いへのチャットの答えの記録（answer の印。あとから別の問いを書いても key で結ぶ）
+        noted = {m["pos"] for m in mk if m["type"] == "answer" and m.get("key") == a.get("key")}
+        replies = [c for pos, c in enumerate(comments) if pos in noted
+                   or (a["pos"] < pos < end and not ANY_MARK_RE.search(c.get("body") or ""))]
         items = int(a.get("items") or 1)
         answers: dict[str, str] = {}
         for c in replies:
@@ -280,9 +285,9 @@ def ask_body(key: str, kind: str, items: int, body: str, prs: list[int] | None =
     if issues:
         attrs += " issues=" + ",".join(map(str, issues))
     if items == 1:
-        how = "このコメントの下に、`決定: A` のように書いてください。"
+        how = "チャットで答えるか、このコメントの下に `決定: A` のように書いてください。"
     else:
-        how = ("このコメントの下に書いてください。\n"
+        how = ("チャットで答えるか、このコメントの下に書いてください。\n"
                "- 全部おすすめでよければ、1行だけ：`決定: すべて推奨どおり`\n"
                "- 項目ごとに選ぶなら：`決定 1: A`、`決定 2: B`（書かない項目があると、答え待ちのままになります）")
     return (f"<!-- testfirst-decision:ask {attrs} -->\n{body.rstrip()}\n\n---\n"
@@ -296,6 +301,22 @@ def next_key(issue_number: int, comments: list[dict]) -> str:
     while f"{issue_number}-{k}" in used:
         k += 1
     return f"{issue_number}-{k}"
+
+
+def answer_problems(body: str, items: int) -> list[str]:
+    """チャットの答えの記録に、この問いの「決定」の行があるか。"""
+    if ANY_MARK_RE.search(body):
+        return ["印はスクリプトが付けます。本文から消してください。"]
+    found = answers_in(body)
+    if not fill_recommended(body, found, items):
+        return ["「決定: A（選んだ内容）」の行がありません。"]
+    extra = sorted(int(n) for n in found if not 1 <= int(n) <= items)
+    return [f"項目 {n} はこの問いにありません（項目は {items} 件）。" for n in extra]
+
+
+def answer_body(key: str, body: str) -> str:
+    return (f"<!-- testfirst-decision:answer key={key} -->\n"
+            f"**チャットで受けた答えの記録**（ユーザーの答えを AI が書き写したもの）\n\n{body.strip()}\n")
 
 
 def applied_body(key: str, body: str) -> str:
@@ -421,6 +442,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--items", type=int, default=1)
     s.add_argument("--prs", default="")
     s.add_argument("--issues", default="")
+    s = sub.add_parser("answer", parents=[common], help="チャットで受けた答えを Issue のコメントに書き写す")
+    s.add_argument("number", type=lambda x: int(x.lstrip("#")))
+    s.add_argument("--key", required=True)
+    s.add_argument("--body-file", required=True)
     s = sub.add_parser("applied", parents=[common], help="反映したことを記録する")
     s.add_argument("number", type=lambda x: int(x.lstrip("#")))
     s.add_argument("--key", required=True)
@@ -457,6 +482,15 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"#{a.number} に key={a.key} の問いがありません。")
         if a.key in {m.get("key") for m in mk if m["type"] == "applied"}:
             raise ValueError(f"#{a.number} の key={a.key} は反映済みです。")
+        if a.cmd == "answer":
+            items = next((int(m.get("items") or 1) for m in mk if m["type"] == "ask" and m.get("key") == a.key), 1)
+            problems = answer_problems(body, items)
+            if problems:
+                raise ValueError("答えの記録を直してください。書き込んでいません。\n- " + "\n- ".join(problems))
+            c = post_comment(repo, a.number, answer_body(a.key, body))
+            r = {"issue": a.number, "key": a.key, "url": c.get("html_url")}
+            print(json.dumps(r, ensure_ascii=False) if a.json else f"#{a.number} に答えを書き写しました（key={a.key}）: {r['url']}")
+            return 0
         c = post_comment(repo, a.number, applied_body(a.key, body))
         r = {"issue": a.number, "key": a.key, "url": c.get("html_url")}
         print(json.dumps(r, ensure_ascii=False) if a.json else f"#{a.number} に反映を記録しました（key={a.key}）: {r['url']}")

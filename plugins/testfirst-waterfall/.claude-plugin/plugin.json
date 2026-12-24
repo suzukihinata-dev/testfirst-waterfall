@@ -1,6 +1,6 @@
 {
   "name": "testfirst-waterfall",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "テストファースト・ウォーターフォール × Canon TDD × gitflow × Issue 駆動のタスク管理を、スキルとフックで AI（Claude Code / Codex）に守らせるプラグイン",
   "author": {
     "name": "suzukihinata-dev"

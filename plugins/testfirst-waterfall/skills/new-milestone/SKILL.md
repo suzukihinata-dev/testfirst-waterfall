@@ -9,7 +9,7 @@ description: >
   description after approval, and hands over to plan / achieve.
 argument-hint: "[目標の名前] [--due YYYY-MM-DD]"
 metadata:
-  version: "0.15.0"
+  version: "0.16.0"
 ---
 
 # 新しい Milestone（目標）を作る
